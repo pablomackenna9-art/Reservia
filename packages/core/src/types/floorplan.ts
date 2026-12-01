@@ -10,6 +10,8 @@ export const zoneSchema = z.object({
   width: z.number().positive(),
   height: z.number().positive(),
   active: z.boolean(),
+  /** Contorno de la zona como vértices en fracciones (0 a 1) de su lienzo; null/ausente = rectángulo completo. */
+  shape: z.array(z.tuple([z.number(), z.number()])).nullable().optional(),
 });
 export type Zone = z.infer<typeof zoneSchema>;
 

@@ -37,8 +37,8 @@ export function NewTableForm({
     setSubmitting(true);
     setError(null);
     try {
-      const unit = Math.min(zone.width, zone.height) / 8;
-      const sizeMult = capacity <= 2 ? 0.75 : capacity <= 4 ? 1 : capacity <= 6 ? 1.25 : 1.5;
+      // Mesa estándar de 60 x 60 (hasta 4 personas); las más grandes se alargan 15 por cada asiento de más.
+      const long = 60 + Math.max(0, capacity - 4) * 15;
       await createTable(supabase, {
         restaurantId,
         zoneId,
@@ -48,8 +48,8 @@ export function NewTableForm({
         capacityMax: capacity,
         positionX: 50,
         positionY: 50,
-        width: shape === "rectangle" ? unit * sizeMult * 1.4 : unit * sizeMult,
-        height: unit * sizeMult,
+        width: shape === "rectangle" || capacity > 4 ? long : 60,
+        height: 60,
       });
       onCreated();
     } catch (err) {

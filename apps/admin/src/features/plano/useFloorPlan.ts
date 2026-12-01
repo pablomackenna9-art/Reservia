@@ -21,6 +21,8 @@ import {
   splitTableIntoModules,
   listTables,
   listZones,
+  setZoneSortOrder,
+  updateZoneShape,
   seatWaitlistEntry,
   setTableBlocked,
   ungroupTables,
@@ -289,6 +291,24 @@ export function useFloorPlan(restaurantId: string | undefined) {
     await reload();
   }
 
+  // --- Zonas: cambiar de lugar y darles forma ---
+  /** Nuevo orden de las zonas, de izquierda a derecha en el plano. */
+  async function reorderZones(orderedIds: string[]) {
+    setZones((prev) => orderedIds.map((id, i) => ({ ...prev.find((z) => z.id === id)!, sortOrder: i })));
+    await Promise.all(orderedIds.map((id, i) => setZoneSortOrder(supabase, id, i)));
+  }
+
+  /** Contorno de una zona (null = rectángulo). Se ve al tiro y se guarda. */
+  async function setZoneShape(zoneId: string, shape: [number, number][] | null) {
+    setZones((prev) => prev.map((z) => (z.id === zoneId ? { ...z, shape } : z)));
+    try {
+      await updateZoneShape(supabase, zoneId, shape);
+    } catch (err) {
+      await reload();
+      throw err;
+    }
+  }
+
   // --- Mesas grandes hechas de módulos ---
   async function splitTable(tableId: string, capacities: number[]) {
     await splitTableIntoModules(supabase, tableId, capacities);
@@ -410,6 +430,8 @@ export function useFloorPlan(restaurantId: string | undefined) {
     zones,
     tables,
     decor,
+    reorderZones,
+    setZoneShape,
     splitTable,
     mergeModules,
     returnModuleToHome,

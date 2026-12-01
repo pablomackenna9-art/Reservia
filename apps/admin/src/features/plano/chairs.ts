@@ -116,6 +116,15 @@ export function chairSlots(
       counts[0] = 1;
       counts[2] = 1;
     }
+  } else if (n === 4) {
+    // Para cuatro: dos sillas en cada lado largo (en una mesa cuadrada, arriba y abajo).
+    if (longHorizontal) {
+      counts[0] = 2;
+      counts[2] = 2;
+    } else {
+      counts[3] = 2;
+      counts[1] = 2;
+    }
   } else {
     // Cuadrada (o rectangular con pocos asientos): se reparte entre los lados, empezando por los dos largos.
     const order = longHorizontal ? [0, 2, 3, 1] : [3, 1, 0, 2];

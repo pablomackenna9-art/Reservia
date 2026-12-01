@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { buildTableGroups, compareTableNames, DECOR_KINDS, DECOR_META } from "@reservia/core";
 import { useRestaurant } from "../restaurants/RestaurantProvider";
 import { ZoneCanvas } from "./ZoneCanvas";
@@ -15,6 +15,8 @@ export function PlanoDeMesasPage() {
     zones,
     tables,
     decor,
+    reorderZones,
+    setZoneShape,
     splitTable,
     mergeModules,
     returnModuleToHome,
@@ -52,6 +54,12 @@ export function PlanoDeMesasPage() {
   const [joinSourceId, setJoinSourceId] = useState<string | null>(null);
   const [editMode, setEditMode] = useState(false);
   const [showNewTable, setShowNewTable] = useState(false);
+  const [shapeEditing, setShapeEditing] = useState(false);
+  const [shapeError, setShapeError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!editMode || activeZoneId === "all") setShapeEditing(false);
+  }, [editMode, activeZoneId]);
 
   const visibleZones = activeZoneId === "all" ? zones : zones.filter((z) => z.id === activeZoneId);
   const visibleTables = tables
@@ -207,6 +215,44 @@ export function PlanoDeMesasPage() {
         </div>
       )}
 
+      {editMode && (
+        <div className="mb-3 rounded-xl bg-surface p-3">
+          {activeZoneId === "all" ? (
+            <p className="text-[13px] text-ink-muted">
+              <span className="font-semibold">Zonas:</span> arrastra el nombre de una zona (⠿) hacia los lados para cambiarla de lugar; por ejemplo, la terraza a la izquierda del salón. Para darle otra forma a una zona, elígela en las pestañas de arriba.
+            </p>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[13px] font-semibold text-ink-muted">Forma de la zona{decorZone ? ` · ${decorZone.name}` : ""}:</span>
+              <button
+                type="button"
+                onClick={() => setShapeEditing((v) => !v)}
+                className={`h-10 px-3 rounded-[10px] text-sm font-semibold ${shapeEditing ? "bg-accent text-accent-ink" : "bg-surface-2 border border-line"}`}
+              >
+                {shapeEditing ? "Listo con la forma" : "Dar forma a esta zona"}
+              </button>
+              {shapeEditing && decorZone && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (confirm("¿Volver la zona a un rectángulo completo?")) setZoneShape(decorZone.id, null).catch(() => undefined);
+                  }}
+                  className="h-10 px-3 rounded-[10px] bg-surface-2 border border-line text-sm font-semibold"
+                >
+                  Volver a rectángulo
+                </button>
+              )}
+              <span className="text-[13px] text-ink-faint">
+                {shapeEditing
+                  ? "Arrastra un punto para mover la esquina. Toca el + de una línea para agregar un punto. Doble toque en un punto para quitarlo (al quitar una esquina, una línea recta cierra el lugar: así sale un triángulo)."
+                  : "Cierra la zona con la forma real del local: triangular, en L, con una esquina cortada…"}
+              </span>
+            </div>
+          )}
+          {shapeError && <p className="mt-2 text-[13px] text-status-occupied">{shapeError}. Si es lo primero que ves, falta aplicar la migración 0039 en Supabase.</p>}
+        </div>
+      )}
+
       <div className="flex-1 min-h-0 flex gap-4">
         <div className="flex-1 min-w-0 h-[68dvh] xl:h-auto rounded-2xl overflow-hidden bg-surface-2">
           <ZoneCanvas
@@ -218,6 +264,16 @@ export function PlanoDeMesasPage() {
             getTableStatus={getTableStatus}
             getTurnoverWarning={getTurnoverWarning}
             decor={decor}
+            onReorderZones={editMode && activeZoneId === "all" && zones.length > 1 ? reorderZones : undefined}
+            shapeEditZoneId={editMode && shapeEditing && activeZoneId !== "all" ? activeZoneId : null}
+            onZoneShapeChange={async (zoneId, shape) => {
+              setShapeError(null);
+              try {
+                await setZoneShape(zoneId, shape);
+              } catch (err) {
+                setShapeError(err && typeof err === "object" && "message" in err ? String((err as { message: unknown }).message) : "No se pudo guardar la forma.");
+              }
+            }}
             decorEditable={editMode}
             selectedDecorId={selectedDecorId}
             onSelectDecor={(id) => {

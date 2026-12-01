@@ -39,6 +39,12 @@ export async function renameZone(supabase: SupabaseClient, id: string, name: str
   if (error) throw error;
 }
 
+/** Guarda el contorno de la zona (null = rectángulo completo). Necesita la migración 0039. */
+export async function updateZoneShape(supabase: SupabaseClient, id: string, shape: [number, number][] | null): Promise<void> {
+  const { error } = await supabase.from("zones").update({ shape }).eq("id", id);
+  if (error) throw error;
+}
+
 export async function deactivateZone(supabase: SupabaseClient, id: string): Promise<void> {
   const { error } = await supabase.from("zones").update({ active: false }).eq("id", id);
   if (error) throw error;
@@ -59,5 +65,6 @@ export function mapZone(row: Record<string, unknown>): Zone {
     width: row.width as number,
     height: row.height as number,
     active: row.active as boolean,
+    shape: Array.isArray(row.shape) ? (row.shape as number[][]).map((p) => [Number(p[0]), Number(p[1])] as [number, number]) : null,
   };
 }

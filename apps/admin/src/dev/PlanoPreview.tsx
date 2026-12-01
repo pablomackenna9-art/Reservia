@@ -95,15 +95,25 @@ const initialDecor: ZoneDecor[] = [
   d(11, "plant", 6, 50),
 ];
 
+const terrace: Zone = { id: ID(2), restaurantId: ID(9), name: "Terraza", type: "terraza", sortOrder: 1, width: 700, height: 700, active: true };
+const terraceTables: Table[] = [0, 1, 2].map((i) => ({ ...table(60 + i, `T${i + 1}`, "square", 4, 25 + i * 25, 30 + i * 18, 60, 60), id: ID(160 + i), zoneId: terrace.id }));
+
 export function PlanoPreview() {
-  const edit = new URLSearchParams(window.location.search).get("edit") === "1";
+  const params = new URLSearchParams(window.location.search);
+  const edit = params.get("edit") === "1";
+  const twoZones = params.get("zones") === "2";
+  const shapeMode = params.get("shape") === "1";
+  const [zoneList, setZoneList] = useState<Zone[]>(twoZones ? [zone, terrace] : [zone]);
   const [selectedDecor, setSelectedDecor] = useState<string | null>(null);
   const [decor, setDecor] = useState(initialDecor);
   return (
     <div style={{ height: "100vh", padding: 12 }}>
       <ZoneCanvas
-        zones={[zone]}
-        tables={tables}
+        zones={zoneList}
+        tables={twoZones ? [...tables, ...terraceTables] : tables}
+        onReorderZones={twoZones ? (ids) => setZoneList(ids.map((id, i) => ({ ...zoneList.find((z) => z.id === id)!, sortOrder: i }))) : undefined}
+        shapeEditZoneId={shapeMode ? zone.id : null}
+        onZoneShapeChange={(zoneId, shape) => setZoneList((prev) => prev.map((z) => (z.id === zoneId ? { ...z, shape } : z)))}
         selectedTableId={null}
         onSelectTable={() => undefined}
         getTableStatus={(id) => status[id] ?? "available"}

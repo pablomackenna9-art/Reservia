@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { Stage, Layer, Rect, Text, Group } from "react-konva";
+import { Stage, Layer, Rect, Text, Group, Line, Circle } from "react-konva";
 import Konva from "konva";
 import type { KonvaEventObject } from "konva/lib/Node";
 import { buildTableGroups, isModuleDetached, snapToNeighbor, type Table, type TableLiveStatusValue, type Zone, type ZoneDecor } from "@reservia/core";
@@ -50,6 +50,11 @@ interface ZoneCanvasProps {
   activeZoneId?: string | null;
   /** Línea viva bajo cada mesa (tiempo sentados, hora de la reserva, "libre"). */
   getTableInfo?: (tableId: string) => TableInfoLine | undefined;
+  /** En "Editar plano" con todas las zonas a la vista: arrastrar el nombre de una zona para cambiarla de lugar. */
+  onReorderZones?: (orderedIds: string[]) => void;
+  /** Zona cuyo contorno se está editando (arrastrar puntos, agregar y quitar) y el aviso de cada cambio. */
+  shapeEditZoneId?: string | null;
+  onZoneShapeChange?: (zoneId: string, shape: [number, number][] | null) => void;
   /** Avisos de clientes sin atender en cada mesa (se marcan con un número en la esquina). */
   getTableRequestCount?: (tableId: string) => number;
   /** Personas sentadas ahora en cada mesa: se dibujan sobre las sillas. */
@@ -77,6 +82,9 @@ export function ZoneCanvas({
   getTableInfo,
   getTableGuests,
   getTableRequestCount,
+  onReorderZones,
+  shapeEditZoneId = null,
+  onZoneShapeChange,
   decor,
   decorEditable = false,
   selectedDecorId = null,
@@ -187,6 +195,16 @@ export function ZoneCanvas({
   function isBusy(tableId: string): boolean {
     const status = getTableStatus?.(tableId);
     return status === "occupied" || status === "paying";
+  }
+
+  // Contorno que se está arrastrando (se ve al tiro; se guarda al soltar).
+  const [shapeDraft, setShapeDraft] = useState<{ zoneId: string; points: [number, number][] } | null>(null);
+  const shapeOf = (zone: Zone): [number, number][] | null =>
+    shapeDraft && shapeDraft.zoneId === zone.id ? shapeDraft.points : zone.shape && zone.shape.length >= 3 ? zone.shape : null;
+
+  function commitShape(zone: Zone, points: [number, number][]) {
+    setShapeDraft(null);
+    onZoneShapeChange?.(zone.id, points);
   }
 
   // Mesas que se ven como una: un módulo pegado a otra mesa pasa a ser parte de ella (número y asientos del conjunto).
@@ -475,19 +493,33 @@ export function ZoneCanvas({
         <Layer listening={false}>
           {layout.map(({ zone, offsetX, scale }) => (
             <Group key={zone.id} x={offsetX} scaleX={scale} scaleY={scale}>
-              <Rect
-                x={0}
-                y={0}
-                width={zone.width}
-                height={zone.height}
-                cornerRadius={16}
-                fillPatternImage={dotTile as unknown as HTMLImageElement}
-                fillPatternRepeat="repeat"
-                stroke={zoneStroke}
-                strokeWidth={1.5 / scale}
-                dash={[8 / scale, 6 / scale]}
-                opacity={activeZoneId && activeZoneId !== zone.id ? 0.5 : 1}
-              />
+              {shapeOf(zone) ? (
+                <Line
+                  points={shapeOf(zone)!.flatMap(([px, py]) => [px * zone.width, py * zone.height])}
+                  closed
+                  lineJoin="round"
+                  fillPatternImage={dotTile as unknown as HTMLImageElement}
+                  fillPatternRepeat="repeat"
+                  stroke={zoneStroke}
+                  strokeWidth={1.5 / scale}
+                  dash={[8 / scale, 6 / scale]}
+                  opacity={activeZoneId && activeZoneId !== zone.id ? 0.5 : 1}
+                />
+              ) : (
+                <Rect
+                  x={0}
+                  y={0}
+                  width={zone.width}
+                  height={zone.height}
+                  cornerRadius={16}
+                  fillPatternImage={dotTile as unknown as HTMLImageElement}
+                  fillPatternRepeat="repeat"
+                  stroke={zoneStroke}
+                  strokeWidth={1.5 / scale}
+                  dash={[8 / scale, 6 / scale]}
+                  opacity={activeZoneId && activeZoneId !== zone.id ? 0.5 : 1}
+                />
+              )}
               <ZoneLabel text={zone.name} x={zone.width * 0.06} scale={scale} bg={labelBg} color={themeColor("ink3")} />
             </Group>
           ))}
@@ -610,6 +642,87 @@ export function ZoneCanvas({
             </Group>
           ))}
         </Layer>
+        {(onReorderZones || shapeEditZoneId) && (
+          <Layer>
+            {onReorderZones &&
+              layout.length > 1 &&
+              layout.map(({ zone, offsetX, scale }, index) => (
+                <ZoneGrip
+                  key={`grip-${zone.id}`}
+                  name={zone.name}
+                  x={offsetX + zone.width * scale * 0.06}
+                  y={-8}
+                  color={themeColor("ink")}
+                  bg={themeColor("sf2")}
+                  line={themeColor("acc")}
+                  onDrop={(dropX) => {
+                    // La zona queda donde la soltaron: se cuenta cuántas otras tienen su centro a la izquierda.
+                    const others = layout.filter((l) => l.zone.id !== zone.id);
+                    const slot = others.filter((l) => l.offsetX + (l.zone.width * l.scale) / 2 < dropX).length;
+                    const ids = others.map((l) => l.zone.id);
+                    ids.splice(slot, 0, zone.id);
+                    if (ids.join() !== layout.map((l) => l.zone.id).join()) onReorderZones(ids);
+                  }}
+                  index={index}
+                />
+              ))}
+            {shapeEditZoneId &&
+              layout
+                .filter((l) => l.zone.id === shapeEditZoneId)
+                .map(({ zone, offsetX, scale }) => {
+                  const points: [number, number][] = shapeOf(zone) ?? [[0, 0], [1, 0], [1, 1], [0, 1]];
+                  const r = 10 / scale;
+                  const accent = themeColor("acc");
+                  return (
+                    <Group key={`shape-${zone.id}`} x={offsetX} scaleX={scale} scaleY={scale}>
+                      <Line points={points.flatMap(([px, py]) => [px * zone.width, py * zone.height])} closed stroke={accent} strokeWidth={2.5 / scale} listening={false} />
+                      {points.map((p, i) => {
+                        const next = points[(i + 1) % points.length]!;
+                        const mx = ((p[0] + next[0]) / 2) * zone.width;
+                        const my = ((p[1] + next[1]) / 2) * zone.height;
+                        return (
+                          <Group
+                            key={`mid-${i}`}
+                            x={mx}
+                            y={my}
+                            onClick={() => commitShape(zone, [...points.slice(0, i + 1), [(p[0] + next[0]) / 2, (p[1] + next[1]) / 2], ...points.slice(i + 1)])}
+                            onTap={() => commitShape(zone, [...points.slice(0, i + 1), [(p[0] + next[0]) / 2, (p[1] + next[1]) / 2], ...points.slice(i + 1)])}
+                          >
+                            <Circle radius={r * 0.8} fill={themeColor("bg")} stroke={accent} strokeWidth={1.5 / scale} />
+                            <Text text="+" fontSize={r * 1.3} fontStyle="700" fill={accent} width={r * 2} height={r * 2} offsetX={r} offsetY={r} align="center" verticalAlign="middle" listening={false} />
+                          </Group>
+                        );
+                      })}
+                      {points.map((p, i) => (
+                        <Circle
+                          key={`v-${i}`}
+                          x={p[0] * zone.width}
+                          y={p[1] * zone.height}
+                          radius={r}
+                          fill={accent}
+                          stroke={themeColor("bg")}
+                          strokeWidth={2 / scale}
+                          draggable
+                          onDragMove={(e) => {
+                            const nx = clamp(e.target.x() / zone.width, 0, 1);
+                            const ny = clamp(e.target.y() / zone.height, 0, 1);
+                            e.target.position({ x: nx * zone.width, y: ny * zone.height });
+                            setShapeDraft({ zoneId: zone.id, points: points.map((q, j) => (j === i ? ([nx, ny] as [number, number]) : q)) });
+                          }}
+                          onDragEnd={(e) => {
+                            const nx = clamp(e.target.x() / zone.width, 0, 1);
+                            const ny = clamp(e.target.y() / zone.height, 0, 1);
+                            commitShape(zone, points.map((q, j) => (j === i ? ([nx, ny] as [number, number]) : q)));
+                          }}
+                          onDblClick={() => points.length > 3 && commitShape(zone, points.filter((_, j) => j !== i))}
+                          onDblTap={() => points.length > 3 && commitShape(zone, points.filter((_, j) => j !== i))}
+                        />
+                      ))}
+                    </Group>
+                  );
+                })}
+          </Layer>
+        )}
       </Stage>
       )}
 
@@ -671,4 +784,36 @@ function ZoneLabel({ text, x, scale, bg, color }: { text: string; x: number; sca
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
+}
+
+/** Asa para cambiar una zona de lugar: se arrastra por su nombre, solo hacia los lados. */
+function ZoneGrip({ name, x, y, color, bg, line, onDrop, index }: { name: string; x: number; y: number; color: string; bg: string; line: string; onDrop: (centerX: number) => void; index: number }) {
+  const label = `⠿ ${name.toUpperCase()}`;
+  const width = label.length * 9.2 + 20;
+  return (
+    <Group
+      x={x}
+      y={y}
+      draggable
+      dragBoundFunc={(pos) => ({ x: pos.x, y })}
+      onDragEnd={(e) => {
+        const dropX = e.target.x() + width / 2;
+        // Vuelve a su sitio; si el orden cambió, el plano se vuelve a dibujar con el nuevo.
+        e.target.position({ x, y });
+        onDrop(dropX);
+      }}
+      onMouseEnter={(e) => {
+        const c = e.target.getStage()?.container();
+        if (c) c.style.cursor = "grab";
+      }}
+      onMouseLeave={(e) => {
+        const c = e.target.getStage()?.container();
+        if (c) c.style.cursor = "";
+      }}
+      data-index={index}
+    >
+      <Rect width={width} height={22} cornerRadius={11} fill={bg} stroke={line} strokeWidth={1.5} />
+      <Text text={label} x={10} y={4.5} fontSize={12.5} fontFamily="Instrument Sans" fontStyle="600" letterSpacing={1} fill={color} />
+    </Group>
+  );
 }
