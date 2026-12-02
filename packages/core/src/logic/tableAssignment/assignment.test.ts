@@ -376,6 +376,24 @@ describe("juntar mesas que quedan cerca en el plano", () => {
     expect(seven.some((c) => c.tableIds.length === 4 && c.extraChairs === 0)).toBe(true);
   });
 
+  it("con mucha demanda, 6 personas van en 2 mesas con 2 sillas (se ahorran mesas)", () => {
+    const input = {
+      combinableUnits: [unit("a"), unit("b"), unit("c"), unit("d")],
+      nearLinks: [
+        { a: "a", b: "b", gap: 6 },
+        { a: "b", b: "c", gap: 6 },
+        { a: "c", b: "d", gap: 6 },
+      ],
+      extraChairsAvailable: 4,
+    };
+    const busy = run(6, { ...input, reservation: makeReservation({ partySize: 6, demand: 0.9 }) });
+    expect(busy[0]!.tableIds).toHaveLength(2);
+    expect(busy[0]!.extraChairs).toBe(2);
+    const calm = run(6, { ...input, reservation: makeReservation({ partySize: 6, demand: 0.1 }) });
+    expect(calm[0]!.tableIds).toHaveLength(3);
+    expect(calm[0]!.extraChairs).toBe(0);
+  });
+
   it("zona obligatoria: solo junta mesas de esa zona", () => {
     const result = run(4, {
       reservation: makeReservation({ partySize: 4, preferredZoneId: "zone-terraza", zonePreference: "required" }),

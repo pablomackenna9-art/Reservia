@@ -6,6 +6,8 @@ export interface ReservationForScoring {
   endsAt: string;
   preferredZoneId?: string | null;
   zonePreference?: ZonePreferenceMode;
+  /** Qué tan lleno está el local a esa hora: asientos ya reservados / asientos totales (0 a 1). Con mucha demanda se ahorran mesas. */
+  demand?: number;
 }
 
 /** A slim view of another same-day reservation, used only for look-ahead scoring. */

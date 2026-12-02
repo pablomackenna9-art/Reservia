@@ -1,5 +1,5 @@
 import { NEAR_TABLE_GAP } from "../tableGroups";
-import { TABLE_ASSIGNMENT_WEIGHTS } from "./config";
+import { BUSY_DEMAND, TABLE_ASSIGNMENT_WEIGHTS } from "./config";
 import type { DayReservationForLookahead, ReservationForScoring, ScorableTable } from "./types";
 
 /**
@@ -34,7 +34,8 @@ export function scoreTableForReservation(
   const extraChairs = candidate.extraChairs ?? 0;
   const unusedSeats = candidate.capacityMax + extraChairs - reservation.partySize;
   if (extraChairs > 0) {
-    score -= extraChairs * w.perExtraChairPenalty;
+    const demand = Math.max(0, Math.min(1, reservation.demand ?? 0));
+    score -= extraChairs * (w.chairPenaltyCalm + (w.chairPenaltyBusy - w.chairPenaltyCalm) * demand);
     reasons.push(extraChairs === 1 ? "Lleva 1 silla extra" : `Lleva ${extraChairs} sillas extra`);
   }
   if (unusedSeats === 0) {
@@ -61,6 +62,11 @@ export function scoreTableForReservation(
     reasons.push("Mesa armada con mesas pegadas");
   } else if (candidate.isCombination) {
     score -= w.combinationPenalty;
+    if (candidate.needsJoin) {
+      const demand = Math.max(0, Math.min(1, reservation.demand ?? 0));
+      score -= candidate.tableIds.length * w.perTableUsedPenaltyBusy * demand;
+      if (demand >= BUSY_DEMAND) reasons.push(`Hay mucha demanda: junta ${candidate.tableIds.length === 1 ? "1 mesa" : `${candidate.tableIds.length} mesas`} y ahorra el resto`);
+    }
     if (candidate.needsJoin && candidate.nearGap != null) {
       const close = Math.max(0, 1 - candidate.nearGap / NEAR_TABLE_GAP);
       score += close * w.nearBonusMax;

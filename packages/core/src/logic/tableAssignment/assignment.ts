@@ -1,6 +1,6 @@
 import type { Table } from "../../types/floorplan";
 import { buildProximityCombinations, buildTablePairCombinations, buildTableUnionCombinations } from "./combinations";
-import { MAX_EXTRA_CHAIRS_PER_RESERVATION } from "./config";
+import { maxExtraChairsFor } from "./config";
 import { scoreTableForReservation } from "./scoring";
 import type { CombinableUnit, DayReservationForLookahead, NearLink, PreJoinedGroup, ReservationForScoring, TableCandidate } from "./types";
 
@@ -39,6 +39,7 @@ export interface BuildTableCandidatesInput {
  */
 export function buildTableCandidates(input: BuildTableCandidatesInput): TableCandidate[] {
   const { reservation, availableSingleTables, availableJoinableTables, laterReservations, availableGroups = [], combinableUnits, nearLinks = [], extraChairsAvailable = 0 } = input;
+  const chairCap = maxExtraChairsFor(reservation.demand);
   const zoneRequired = reservation.zonePreference === "required" && reservation.preferredZoneId;
 
   const candidates: TableCandidate[] = [];
@@ -60,7 +61,7 @@ export function buildTableCandidates(input: BuildTableCandidatesInput): TableCan
 
   for (const group of availableGroups) {
     if (zoneRequired && group.zoneId !== reservation.preferredZoneId) continue;
-    const maxExtra = Math.min(group.maxExtraChairs ?? 0, extraChairsAvailable, MAX_EXTRA_CHAIRS_PER_RESERVATION);
+    const maxExtra = Math.min(group.maxExtraChairs ?? 0, extraChairsAvailable, chairCap);
     if (reservation.partySize > group.capacityMax + maxExtra || reservation.partySize < group.capacityMin) continue;
     const base = {
       tableIds: group.tableIds,
@@ -97,7 +98,7 @@ export function buildTableCandidates(input: BuildTableCandidatesInput): TableCan
     for (const combo of buildProximityCombinations(units, nearLinks, reservation.partySize, 0, false)) push(combo);
     if (extraChairsAvailable > 0) {
       const seen = new Set(candidates.map((c) => [...c.tableIds].sort().join("|")));
-      for (const combo of buildProximityCombinations(units, nearLinks, reservation.partySize, extraChairsAvailable, true)) {
+      for (const combo of buildProximityCombinations(units, nearLinks, reservation.partySize, extraChairsAvailable, true, undefined, chairCap)) {
         if (!seen.has([...combo.tableIds].sort().join("|"))) push(combo);
       }
     }
@@ -105,7 +106,7 @@ export function buildTableCandidates(input: BuildTableCandidatesInput): TableCan
     if (candidates.length === 0 && extraChairsAvailable > 0) {
       for (const u of units) {
         const extra = reservation.partySize - u.capacityMax;
-        if (extra < 1 || extra > Math.min(extraChairsAvailable, u.tableIds.length, MAX_EXTRA_CHAIRS_PER_RESERVATION)) continue;
+        if (extra < 1 || extra > Math.min(extraChairsAvailable, u.tableIds.length, chairCap)) continue;
         const base = {
           tableIds: u.tableIds,
           tableNames: [u.label],

@@ -3,7 +3,7 @@ import {
   buildTableCandidates,
   buildTableGroups,
   groupAcceptsParty,
-  MAX_EXTRA_CHAIRS_PER_RESERVATION,
+  maxExtraChairsFor,
   NEAR_TABLE_GAP,
   tableGap,
   type CombinableUnit,
@@ -294,7 +294,7 @@ export async function getSmartTableCandidates(
     listZones(supabase, params.restaurantId),
     supabase
       .from("reservations")
-      .select("id, table_id, party_size, starts_at, status")
+      .select("id, table_id, party_size, starts_at, ends_at, status")
       .eq("restaurant_id", params.restaurantId)
       .gte("starts_at", dayStart.toISOString())
       .lte("starts_at", dayEnd.toISOString())
@@ -307,6 +307,15 @@ export async function getSmartTableCandidates(
     chairsInUse(supabase, params.restaurantId, params.startsAt, params.endsAt, params.excludeReservationId),
   ]);
   const extraChairsAvailable = Math.max(0, spareChairs - chairsTaken);
+
+  // Demanda a esa hora: asientos ya reservados que se cruzan con la reserva / asientos totales del local.
+  const startMs = new Date(params.startsAt).getTime();
+  const endMs = new Date(params.endsAt).getTime();
+  const bookedSeats = dayReservations
+    .filter((r) => r.id !== params.excludeReservationId && new Date(r.starts_at as string).getTime() < endMs && new Date((r.ends_at as string) ?? r.starts_at).getTime() > startMs)
+    .reduce((sum, r) => sum + (r.party_size as number), 0);
+  const totalSeats = allTables.filter((t) => t.active && !t.blocked).reduce((sum, t) => sum + t.capacityMax, 0);
+  const demand = totalSeats > 0 ? Math.min(1, bookedSeats / totalSeats) : 0;
 
   // Mesas pegadas en el plano = UNA mesa del tamaño total: sus mesas sueltas no se ofrecen por separado.
   const { groups } = buildTableGroups(allTables, zones);
@@ -360,7 +369,7 @@ export async function getSmartTableCandidates(
   }
 
   const availableGroups: PreJoinedGroup[] = freeGroups
-    .filter((g) => groupAcceptsParty(g, params.partySize, Math.min(extraChairsAvailable, g.members.length, MAX_EXTRA_CHAIRS_PER_RESERVATION)))
+    .filter((g) => groupAcceptsParty(g, params.partySize, Math.min(extraChairsAvailable, g.members.length, maxExtraChairsFor(demand))))
     .map((g) => ({
       id: g.id,
       tableIds: g.members.map((m) => m.id),
@@ -387,6 +396,7 @@ export async function getSmartTableCandidates(
       endsAt: params.endsAt,
       preferredZoneId: params.preferredZoneId ?? null,
       zonePreference: params.zonePreference,
+      demand,
     },
     availableSingleTables,
     availableJoinableTables,

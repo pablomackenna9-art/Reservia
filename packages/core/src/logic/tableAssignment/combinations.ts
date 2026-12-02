@@ -114,6 +114,7 @@ export function buildProximityCombinations(
   extraChairsAvailable: number,
   allowChairs: boolean,
   maxUnits: number = MAX_PROXIMITY_UNITS,
+  maxChairsTotal: number = MAX_EXTRA_CHAIRS_PER_RESERVATION,
 ): ProximityCombo[] {
   const byId = new Map(units.map((u) => [u.id, u]));
   const gapOf = new Map<string, number>();
@@ -128,7 +129,7 @@ export function buildProximityCombinations(
 
   const tablesIn = (set: string[]) => set.reduce((s, id) => s + byId.get(id)!.tableIds.length, 0);
   const capacityOf = (set: string[]) => set.reduce((s, id) => s + byId.get(id)!.capacityMax, 0);
-  const reach = (set: string[]) => capacityOf(set) + (allowChairs ? Math.min(extraChairsAvailable, tablesIn(set), MAX_EXTRA_CHAIRS_PER_RESERVATION) : 0);
+  const reach = (set: string[]) => capacityOf(set) + (allowChairs ? Math.min(extraChairsAvailable, tablesIn(set), maxChairsTotal) : 0);
   const sufficient = (set: string[]) => reach(set) >= partySize;
 
   const connected = (set: string[]): boolean => {
