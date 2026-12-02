@@ -410,11 +410,13 @@ export async function getSmartTableCandidates(
   });
 }
 
-/** Personas esperando en la lista de espera, si la reserva que se está armando es para hoy (la lista es del día). */
+/**
+ * Personas esperando en la lista de espera. Esperan una mesa AHORA, así que solo pesan para una reserva que
+ * empieza dentro de las próximas 2 horas (no para la de las 9 de la noche si es mediodía).
+ */
 async function waitlistSeatsForDay(supabase: SupabaseClient, restaurantId: string, startMs: number): Promise<number> {
-  const now = new Date();
-  const sameDay = new Date(startMs).toDateString() === now.toDateString();
-  if (!sameDay) return 0;
+  const soon = startMs - Date.now() <= 2 * 3_600_000 && startMs >= Date.now() - 3_600_000;
+  if (!soon) return 0;
   const { data, error } = await supabase
     .from("waitlist_entries")
     .select("party_size")
