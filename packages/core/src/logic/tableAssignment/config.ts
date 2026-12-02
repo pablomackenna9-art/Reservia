@@ -6,4 +6,7 @@ export const TABLE_ASSIGNMENT_WEIGHTS = {
   zonePreferredBonus: 15,
   futureConflictPenalty: 35,
   combinationPenalty: 18,
+  perExtraChairPenalty: 4,
+  singleWithChairPenalty: 30,
+  nearBonusMax: 8,
 } as const;

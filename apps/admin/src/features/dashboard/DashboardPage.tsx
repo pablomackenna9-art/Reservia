@@ -7,6 +7,7 @@ import { useRestaurant } from "../restaurants/RestaurantProvider";
 import { ZoneCanvas, WAITLIST_DRAG_MIME, type WaitlistDragPayload } from "../plano/ZoneCanvas";
 import { TableDetailPanel } from "../plano/TableDetailPanel";
 import { useFloorPlan, todayISO } from "../plano/useFloorPlan";
+import { useCallAlerts } from "../menu/useCallAlerts";
 import { NewReservationForm } from "../reservations/NewReservationForm";
 import { ReservationDetailModal } from "../reservations/ReservationDetailModal";
 import { CompleteReservationModal } from "../reservations/CompleteReservationModal";
@@ -71,6 +72,10 @@ export function DashboardPage() {
     moveReservationToTable,
     saveReservationNotes,
   } = useFloorPlan(restaurantId);
+
+  // Cuando una mesa llama: suena un "ding-dong" y sale un cartel con el número de la mesa.
+  const callLabelOf = (tableId: string) => buildTableGroups(tables, zones).byTable.get(tableId)?.label ?? tables.find((t) => t.id === tableId)?.name ?? "?";
+  const { sound: callSound, toggleSound: toggleCallSound, toasts: callToasts, dismiss: dismissCallToast } = useCallAlerts(requests, callLabelOf);
 
   // null = "not decided yet". Once the zones load we default to the first
   // one by sortOrder — the owner's own order from Configuración — instead
@@ -576,6 +581,28 @@ export function DashboardPage() {
               : "rounded-2xl h-[460px] sm:h-[560px] xl:h-auto"
           } xl:rounded-2xl`}
         >
+          {callToasts.length > 0 && (
+            <div className="fixed left-1/2 -translate-x-1/2 top-20 z-50 flex flex-col gap-2 items-center pointer-events-none max-w-[calc(100vw-24px)]" role="alert">
+              {callToasts.map((t) => (
+                <div key={t.id} className="pointer-events-auto flex items-center gap-3 rounded-2xl bg-accent text-accent-ink px-4 py-3 shadow-lg">
+                  <span aria-hidden className="text-xl">🔔</span>
+                  <span className="text-[17px] font-semibold">{t.text}</span>
+                  <button
+                    onClick={() => {
+                      handleSelectTable(t.tableId);
+                      dismissCallToast(t.id);
+                    }}
+                    className="h-9 px-3 rounded-lg bg-accent-ink/15 text-[14px] font-semibold"
+                  >
+                    Ver mesa
+                  </button>
+                  <button onClick={() => dismissCallToast(t.id)} aria-label="Cerrar aviso" className="h-9 w-9 rounded-lg hover:bg-accent-ink/15 text-lg leading-none">
+                    ✕
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           {requests.length > 0 && (
             <div className="flex flex-wrap gap-2" role="status" aria-label="Avisos de las mesas">
               {requests.map((r) => {
@@ -604,6 +631,15 @@ export function DashboardPage() {
                 </span>
               ))}
             </div>
+            <button
+              type="button"
+              onClick={toggleCallSound}
+              aria-pressed={callSound}
+              title={callSound ? "Suena cuando una mesa llama (toca para apagar)" : "Sin sonido cuando una mesa llama (toca para activar)"}
+              className={`h-9 shrink-0 px-3 rounded-[10px] text-[13px] font-semibold border ${callSound ? "bg-surface-2 border-line text-ink" : "bg-surface border-line text-ink-faint"}`}
+            >
+              {callSound ? "🔔 Sonido de llamados" : "🔕 Sin sonido"}
+            </button>
             {planoExpanded && (
               <button
                 onClick={() => setPlanoExpanded(false)}

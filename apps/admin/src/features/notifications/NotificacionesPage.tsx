@@ -440,7 +440,9 @@ export function NotificacionesPage() {
                                                 isChosen ? "bg-accent/15 border-accent text-accent" : "bg-ground border-line hover:border-accent"
                                               }`}
                                             >
-                                              Mesa {c.tableNames.join("+")} · {c.capacityMax}p
+                                              {c.needsJoin ? "Juntar " : "Mesa "}
+                                              {c.tableNames.join("+")} · {c.capacityMax}p
+                                              {(c.extraChairs ?? 0) > 0 && ` + ${c.extraChairs} silla${c.extraChairs === 1 ? "" : "s"}`}
                                               {c.isCombination && (c.tableIds.length > 2 ? ` 🔗 unión de ${c.tableIds.length}` : " 🔗 combinada")}
                                             </button>
                                           </li>

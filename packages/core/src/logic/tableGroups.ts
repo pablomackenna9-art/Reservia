@@ -250,11 +250,34 @@ export function snapToNeighbor(table: Table, pos: { x: number; y: number }, othe
 
 /**
  * Para elegir mesa para un grupo de personas: un conjunto pegado (2 o más mesas) cuenta como UNA mesa del tamaño
- * total, así que no se le sienta un grupo chico. Con menos de 5 personas (o menos de la mitad de los asientos),
- * el conjunto no se ofrece.
+ * total, así que no se le sienta un grupo chico (4 personas no van en una mesa unida de 8). Se ofrece solo si el
+ * grupo ocupa más de la mitad de los asientos. `extraChairs` = sillas de más que se pueden agregar a la mesa.
  */
-export function groupAcceptsParty(group: Pick<TableGroup, "capacity" | "members">, partySize: number): boolean {
+export function groupAcceptsParty(group: Pick<TableGroup, "capacity" | "members">, partySize: number, extraChairs = 0): boolean {
   if (group.members.length < 2) return true;
-  const minParty = Math.max(5, Math.floor(group.capacity / 2) + 1);
-  return partySize >= minParty && partySize <= group.capacity;
+  const minParty = Math.floor(group.capacity / 2) + 1;
+  return partySize >= minParty && partySize <= group.capacity + Math.max(0, extraChairs);
+}
+
+/** Hasta dónde pueden estar dos mesas (borde con borde, en unidades de la zona) para sugerir juntarlas. */
+export const NEAR_TABLE_GAP = 80;
+
+/** Rectángulo que cubre la mesa ya girada, en unidades de la zona. */
+function bounds(t: Pick<Table, "positionX" | "positionY" | "width" | "height" | "rotation" | "shape">, zone: ZoneSize) {
+  const c = toZone(t, zone);
+  const r = (t.rotation * Math.PI) / 180;
+  const w = t.shape === "round" ? Math.min(t.width, t.height) : t.width;
+  const h = t.shape === "round" ? w : t.height;
+  const hw = (Math.abs(w * Math.cos(r)) + Math.abs(h * Math.sin(r))) / 2;
+  const hh = (Math.abs(w * Math.sin(r)) + Math.abs(h * Math.cos(r))) / 2;
+  return { x0: c.x - hw, x1: c.x + hw, y0: c.y - hh, y1: c.y + hh };
+}
+
+/** Espacio libre entre los bordes de dos mesas (0 = se tocan o se pisan), en unidades de la zona. */
+export function tableGap(a: Table, b: Table, zone: ZoneSize): number {
+  const A = bounds(a, zone);
+  const B = bounds(b, zone);
+  const dx = Math.max(0, Math.max(A.x0, B.x0) - Math.min(A.x1, B.x1));
+  const dy = Math.max(0, Math.max(A.y0, B.y0) - Math.min(A.y1, B.y1));
+  return Math.hypot(dx, dy);
 }

@@ -79,6 +79,13 @@ describe("mesas pegadas en el motor", () => {
     expect(groupAcceptsParty(g, 4)).toBe(false);
     expect(groupAcceptsParty(g, 6)).toBe(true);
     expect(groupAcceptsParty(g, 9)).toBe(false);
+    // Dos mesas de 2 pegadas (4 asientos): sirven para 3 y 4 personas, y para 5 con una silla extra.
+    const small = { capacity: 4, members: [A, B] };
+    expect(groupAcceptsParty(small, 2)).toBe(false);
+    expect(groupAcceptsParty(small, 3)).toBe(true);
+    expect(groupAcceptsParty(small, 4)).toBe(true);
+    expect(groupAcceptsParty(small, 5)).toBe(false);
+    expect(groupAcceptsParty(small, 5, 1)).toBe(true);
     const result = buildTableCandidates({
       reservation: reservation(4),
       availableSingleTables: [four],

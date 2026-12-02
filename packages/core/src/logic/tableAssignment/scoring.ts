@@ -1,3 +1,4 @@
+import { NEAR_TABLE_GAP } from "../tableGroups";
 import { TABLE_ASSIGNMENT_WEIGHTS } from "./config";
 import type { DayReservationForLookahead, ReservationForScoring, ScorableTable } from "./types";
 
@@ -30,7 +31,12 @@ export function scoreTableForReservation(
   let score = w.baseScore;
   const reasons: string[] = [];
 
-  const unusedSeats = candidate.capacityMax - reservation.partySize;
+  const extraChairs = candidate.extraChairs ?? 0;
+  const unusedSeats = candidate.capacityMax + extraChairs - reservation.partySize;
+  if (extraChairs > 0) {
+    score -= extraChairs * w.perExtraChairPenalty;
+    reasons.push(extraChairs === 1 ? "Lleva 1 silla extra" : `Lleva ${extraChairs} sillas extra`);
+  }
   if (unusedSeats === 0) {
     score += w.exactCapacityBonus;
     reasons.push("Capacidad exacta");
@@ -55,7 +61,16 @@ export function scoreTableForReservation(
     reasons.push("Mesa armada con mesas pegadas");
   } else if (candidate.isCombination) {
     score -= w.combinationPenalty;
-    reasons.push("Combinación de mesas");
+    if (candidate.needsJoin && candidate.nearGap != null) {
+      const close = Math.max(0, 1 - candidate.nearGap / NEAR_TABLE_GAP);
+      score += close * w.nearBonusMax;
+      reasons.push(candidate.nearGap <= 8 ? "Ya quedan pegadas en el plano" : "Quedan cerca en el plano: se juntan");
+    } else {
+      reasons.push("Combinación de mesas");
+    }
+  } else if (extraChairs > 0) {
+    score -= w.singleWithChairPenalty;
+    reasons.push("Una sola mesa, con silla extra");
   } else {
     reasons.push("Una sola mesa");
   }

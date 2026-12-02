@@ -1,10 +1,13 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useRestaurant } from "../restaurants/RestaurantProvider";
 import { GeneralTab } from "./GeneralTab";
 import { ZonasTab } from "./ZonasTab";
 import { HorariosTab } from "./HorariosTab";
 import { ReglasTab } from "./ReglasTab";
 import { EquipoTab } from "./EquipoTab";
+import { CuentaPage } from "../auth/CuentaPage";
+import { IntegracionesPage } from "../integrations/IntegracionesPage";
 
 const TABS = [
   { id: "general", label: "General" },
@@ -12,6 +15,8 @@ const TABS = [
   { id: "horarios", label: "Horarios" },
   { id: "reglas", label: "Reglas de reserva" },
   { id: "equipo", label: "Equipo" },
+  { id: "integraciones", label: "Integraciones" },
+  { id: "cuenta", label: "Mi cuenta" },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -19,7 +24,13 @@ type TabId = (typeof TABS)[number]["id"];
 export function ConfiguracionPage() {
   const { current } = useRestaurant();
   const restaurantId = current?.restaurant.id;
-  const [tab, setTab] = useState<TabId>("general");
+  const [params, setParams] = useSearchParams();
+  const fromUrl = TABS.find((t) => t.id === params.get("tab"))?.id;
+  const [tab, setTabState] = useState<TabId>(fromUrl ?? "general");
+  const setTab = (id: TabId) => {
+    setTabState(id);
+    setParams(id === "general" ? {} : { tab: id }, { replace: true });
+  };
 
   if (!restaurantId) return null;
 
@@ -49,6 +60,8 @@ export function ConfiguracionPage() {
       {tab === "horarios" && <HorariosTab restaurantId={restaurantId} />}
       {tab === "reglas" && <ReglasTab restaurantId={restaurantId} />}
       {tab === "equipo" && canManageTeam && <EquipoTab restaurantId={restaurantId} />}
+      {tab === "integraciones" && <IntegracionesPage embedded />}
+      {tab === "cuenta" && <CuentaPage embedded />}
     </div>
   );
 }

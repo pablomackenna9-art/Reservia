@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { getReservationRules, updateReservationRules } from "@reservia/api-client";
+import { DEFAULT_SPARE_CHAIRS, getReservationRules, getSpareChairs, setSpareChairs, updateReservationRules } from "@reservia/api-client";
 import { DEFAULT_RESERVATION_RULES, TABLE_ASSIGNMENT_MODES, type ReservationRules, type TableAssignmentMode } from "@reservia/core";
 import { supabase } from "../../lib/supabase";
 
@@ -14,18 +14,27 @@ export function ReglasTab({ restaurantId }: { restaurantId: string }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [spareChairs, setSpareChairsValue] = useState(DEFAULT_SPARE_CHAIRS);
+  const [chairsError, setChairsError] = useState(false);
 
   useEffect(() => {
     getReservationRules(supabase, restaurantId).then((r) => {
       setRules(r);
       setLoading(false);
     });
+    getSpareChairs(supabase, restaurantId).then(setSpareChairsValue);
   }, [restaurantId]);
 
   async function handleSave() {
     setSaving(true);
     setSaved(false);
     await updateReservationRules(supabase, restaurantId, rules);
+    try {
+      await setSpareChairs(supabase, restaurantId, spareChairs);
+      setChairsError(false);
+    } catch {
+      setChairsError(true); // la migración 0040 todavía no está aplicada
+    }
     setSaving(false);
     setSaved(true);
   }
@@ -115,6 +124,22 @@ export function ReglasTab({ restaurantId }: { restaurantId: string }) {
           />
           Permitir reservas desde el portal público
         </label>
+
+        <Field label="Sillas de repuesto">
+          <input
+            type="number"
+            min={0}
+            max={50}
+            value={spareChairs}
+            onChange={(e) => setSpareChairsValue(Number(e.target.value))}
+            className="w-full rounded-lg bg-surface border border-line px-3 py-2 text-sm outline-none focus:border-accent"
+          />
+          <p className="text-[13px] text-ink-faint mt-1">
+            Cuántas sillas de más tienes guardadas. Cuando un grupo no cabe justo (5 personas en dos mesas de 2), Reservia
+            recomienda juntar las mesas y llevar una silla extra; nunca promete más sillas de las que tienes.
+          </p>
+          {chairsError && <p className="text-[13px] text-status-occupied mt-1">No se pudo guardar las sillas: falta aplicar la migración 0040.</p>}
+        </Field>
 
         <Field label="Asignación de mesas">
           <select

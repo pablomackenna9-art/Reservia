@@ -105,6 +105,7 @@ export function PlanoPreview() {
   const shapeMode = params.get("shape") === "1";
   const [selected, setSelected] = useState<string | null>(params.get("rotate") === "1" ? ID(103) : null);
   const [rotations, setRotations] = useState<Record<string, number>>({});
+  const [moved, setMoved] = useState<Record<string, { x: number; y: number }>>({});
   const [zoneList, setZoneList] = useState<Zone[]>(twoZones ? [zone, terrace] : [zone]);
   const [selectedDecor, setSelectedDecor] = useState<string | null>(null);
   const [decor, setDecor] = useState(initialDecor);
@@ -112,7 +113,9 @@ export function PlanoPreview() {
     <div style={{ height: "100vh", padding: 12 }}>
       <ZoneCanvas
         zones={zoneList}
-        tables={(twoZones ? [...tables, ...terraceTables] : tables).map((t) => (rotations[t.id] != null ? { ...t, rotation: rotations[t.id]! } : t))}
+        tables={(twoZones ? [...tables, ...terraceTables] : tables).map((t) => ({ ...t, ...(rotations[t.id] != null ? { rotation: rotations[t.id]! } : {}), ...(moved[t.id] ? { positionX: moved[t.id]!.x, positionY: moved[t.id]!.y } : {}) }))}
+        onMoveTable={params.get("move") === "1" ? (id, x, y) => setMoved((m) => ({ ...m, [id]: { x, y } })) : undefined}
+        getTableRequestCount={(id) => (params.get("calls") === "1" && id === ID(102) ? 1 : 0)}
         onRotateTable={params.get("rotate") === "1" ? (id, rotation) => setRotations((r) => ({ ...r, [id]: rotation })) : undefined}
         onReorderZones={twoZones ? (ids) => setZoneList(ids.map((id, i) => ({ ...zoneList.find((z) => z.id === id)!, sortOrder: i }))) : undefined}
         shapeEditZoneId={shapeMode ? zone.id : null}

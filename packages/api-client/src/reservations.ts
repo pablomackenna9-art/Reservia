@@ -3,7 +3,11 @@ import {
   buildTableCandidates,
   buildTableGroups,
   groupAcceptsParty,
+  NEAR_TABLE_GAP,
+  tableGap,
+  type CombinableUnit,
   type DayReservationForLookahead,
+  type NearLink,
   type PreJoinedGroup,
   type Reservation,
   type ReservationStatus,
@@ -183,7 +187,7 @@ export async function updateReservationTable(
 export async function assignCandidateToReservation(
   supabase: SupabaseClient,
   reservationId: string,
-  candidate: Pick<TableCandidate, "tableIds">,
+  candidate: Pick<TableCandidate, "tableIds"> & { extraChairs?: number },
   source: TableAssignmentSource,
 ): Promise<number | null> {
   await updateReservationTable(supabase, reservationId, candidate.tableIds[0]!, source);
@@ -192,7 +196,49 @@ export async function assignCandidateToReservation(
     p_table_ids: candidate.tableIds,
   });
   if (error) throw error;
+  // Sillas de más que lleva esta reserva (la migración 0040 puede no estar aplicada todavía: no frena la asignación).
+  if (candidate.extraChairs !== undefined) {
+    const { error: chairError } = await supabase.from("reservations").update({ extra_chairs: candidate.extraChairs }).eq("id", reservationId);
+    if (chairError && !/extra_chairs/i.test(chairError.message ?? "")) throw chairError;
+  }
   return (data as number | null) ?? null;
+}
+
+/** Sillas de repuesto que tiene el restaurante (sin la migración 0040 se asumen 4). */
+export const DEFAULT_SPARE_CHAIRS = 4;
+
+export async function getSpareChairs(supabase: SupabaseClient, restaurantId: string): Promise<number> {
+  const { data, error } = await supabase.from("restaurants").select("spare_chairs").eq("id", restaurantId).maybeSingle();
+  if (error || !data) return DEFAULT_SPARE_CHAIRS;
+  const n = (data as { spare_chairs?: number | null }).spare_chairs;
+  return typeof n === "number" ? n : DEFAULT_SPARE_CHAIRS;
+}
+
+export async function setSpareChairs(supabase: SupabaseClient, restaurantId: string, count: number): Promise<void> {
+  const { error } = await supabase
+    .from("restaurants")
+    .update({ spare_chairs: Math.max(0, Math.min(50, Math.round(count))) })
+    .eq("id", restaurantId);
+  if (error) throw error;
+}
+
+/** Sillas de repuesto que ya llevan otras reservas que se cruzan con esa hora. */
+async function chairsInUse(
+  supabase: SupabaseClient,
+  restaurantId: string,
+  startsAt: string,
+  endsAt: string,
+  excludeReservationId?: string,
+): Promise<number> {
+  const { data, error } = await supabase
+    .from("reservations")
+    .select("id, extra_chairs")
+    .eq("restaurant_id", restaurantId)
+    .lt("starts_at", endsAt)
+    .gt("ends_at", startsAt)
+    .not("status", "in", "(cancelled,no_show,completed)");
+  if (error) return 0; // sin la columna (migración 0040) no hay nada que descontar
+  return (data ?? []).filter((r) => r.id !== excludeReservationId).reduce((sum, r) => sum + ((r.extra_chairs as number | null) ?? 0), 0);
 }
 
 export async function checkTableAvailability(
@@ -236,7 +282,7 @@ export async function getSmartTableCandidates(
   const dayEnd = new Date(params.startsAt);
   dayEnd.setHours(23, 59, 59, 999);
 
-  const [availableSingleTablesRaw, allTables, zones, dayReservations] = await Promise.all([
+  const [availableSingleTablesRaw, allTables, zones, dayReservations, spareChairs, chairsTaken] = await Promise.all([
     listAvailableTables(supabase, {
       restaurantId: params.restaurantId,
       partySize: params.partySize,
@@ -256,7 +302,10 @@ export async function getSmartTableCandidates(
         if (error) throw error;
         return data ?? [];
       }),
+    getSpareChairs(supabase, params.restaurantId),
+    chairsInUse(supabase, params.restaurantId, params.startsAt, params.endsAt, params.excludeReservationId),
   ]);
+  const extraChairsAvailable = Math.max(0, spareChairs - chairsTaken);
 
   // Mesas pegadas en el plano = UNA mesa del tamaño total: sus mesas sueltas no se ofrecen por separado.
   const { groups } = buildTableGroups(allTables, zones);
@@ -264,34 +313,63 @@ export async function getSmartTableCandidates(
   const joinedIds = new Set(joined.flatMap((g) => g.members.map((m) => m.id)));
   const availableSingleTables = availableSingleTablesRaw.filter((t) => !joinedIds.has(t.id));
 
-  const zoneRequired = params.preferredZoneId && params.zonePreference === "required";
-  const joinableCandidates = allTables.filter(
-    (t) => t.active && !t.blocked && t.joinable && !joinedIds.has(t.id) && (!zoneRequired || t.zoneId === params.preferredZoneId),
-  );
+  const zoneRequired = Boolean(params.preferredZoneId && params.zonePreference === "required");
+  const inScope = (zoneId: string) => !zoneRequired || zoneId === params.preferredZoneId;
 
-  const availableGroups: PreJoinedGroup[] = [];
-  await Promise.all(
-    joined
-      .filter((g) => groupAcceptsParty(g, params.partySize) && g.members.every((m) => m.active && !m.blocked))
-      .map(async (g) => {
-        const free = await Promise.all(g.members.map((m) => checkTableAvailability(supabase, m.id, params.startsAt, params.endsAt, params.excludeReservationId)));
-        if (!free.every(Boolean)) return;
-        availableGroups.push({
-          id: g.id,
-          tableIds: g.members.map((m) => m.id),
-          label: g.label,
-          zoneId: g.zoneId,
-          capacityMin: Math.max(1, Math.min(...g.members.map((m) => m.capacityMin))),
-          capacityMax: g.capacity,
-        });
-      }),
+  // Qué mesas sueltas y qué conjuntos están libres a esa hora (de cualquier tamaño): son las piezas que se pueden juntar.
+  const knownFree = new Set(availableSingleTablesRaw.map((t) => t.id));
+  const needCheck = allTables.filter((t) => t.active && !t.blocked && inScope(t.zoneId) && (joinedIds.has(t.id) || !knownFree.has(t.id)));
+  const checked = await Promise.all(
+    needCheck.map((t) => checkTableAvailability(supabase, t.id, params.startsAt, params.endsAt, params.excludeReservationId)),
   );
-  const joinableAvailability = await Promise.all(
-    joinableCandidates.map((t) =>
-      checkTableAvailability(supabase, t.id, params.startsAt, params.endsAt, params.excludeReservationId),
-    ),
-  );
-  const availableJoinableTables = joinableCandidates.filter((_, i) => joinableAvailability[i]);
+  const freeIds = new Set([...knownFree, ...needCheck.filter((_, i) => checked[i]).map((t) => t.id)]);
+
+  const unitSingles = allTables.filter((t) => t.active && !t.blocked && inScope(t.zoneId) && !joinedIds.has(t.id) && freeIds.has(t.id));
+  const freeGroups = joined.filter((g) => inScope(g.zoneId) && g.members.every((m) => m.active && !m.blocked && freeIds.has(m.id)));
+
+  const combinableUnits: CombinableUnit[] = [
+    ...unitSingles.map((t) => ({ id: t.id, tableIds: [t.id], label: t.name, zoneId: t.zoneId, capacityMin: t.capacityMin, capacityMax: t.capacityMax })),
+    ...freeGroups.map((g) => ({
+      id: g.id,
+      tableIds: g.members.map((m) => m.id),
+      label: g.label,
+      zoneId: g.zoneId,
+      capacityMin: Math.max(1, Math.min(...g.members.map((m) => m.capacityMin))),
+      capacityMax: g.capacity,
+    })),
+  ];
+
+  // Qué piezas quedan cerca unas de otras en el plano.
+  const zoneById = new Map(zones.map((z) => [z.id, z]));
+  const membersOf = new Map<string, Table[]>([
+    ...unitSingles.map((t) => [t.id, [t]] as [string, Table[]]),
+    ...freeGroups.map((g) => [g.id, g.members] as [string, Table[]]),
+  ]);
+  const nearLinks: NearLink[] = [];
+  for (let i = 0; i < combinableUnits.length; i++) {
+    for (let j = i + 1; j < combinableUnits.length; j++) {
+      const a = combinableUnits[i]!;
+      const b = combinableUnits[j]!;
+      const zone = zoneById.get(a.zoneId);
+      if (!zone || a.zoneId !== b.zoneId) continue;
+      let gap = Infinity;
+      for (const ta of membersOf.get(a.id)!) for (const tb of membersOf.get(b.id)!) gap = Math.min(gap, tableGap(ta, tb, zone));
+      if (gap <= NEAR_TABLE_GAP) nearLinks.push({ a: a.id, b: b.id, gap });
+    }
+  }
+
+  const availableGroups: PreJoinedGroup[] = freeGroups
+    .filter((g) => groupAcceptsParty(g, params.partySize, Math.min(extraChairsAvailable, g.members.length)))
+    .map((g) => ({
+      id: g.id,
+      tableIds: g.members.map((m) => m.id),
+      label: g.label,
+      zoneId: g.zoneId,
+      capacityMin: Math.max(1, Math.min(...g.members.map((m) => m.capacityMin))),
+      capacityMax: g.capacity,
+      maxExtraChairs: g.members.length,
+    }));
+  const availableJoinableTables: Table[] = [];
 
   const laterReservations: DayReservationForLookahead[] = dayReservations
     .filter((r) => r.id !== params.excludeReservationId)
@@ -313,6 +391,9 @@ export async function getSmartTableCandidates(
     availableJoinableTables,
     laterReservations,
     availableGroups,
+    combinableUnits,
+    nearLinks,
+    extraChairsAvailable,
   });
 }
 
@@ -520,6 +601,7 @@ export function mapReservation(row: Record<string, unknown>): Reservation {
     extraTableNames: extra.map((e) => e.tables?.name ?? "?"),
     unionNumber: (row.union_number as number) ?? null,
     seatedAt: (row.seated_at as string) ?? null,
+    extraChairs: (row.extra_chairs as number) ?? 0,
   };
 }
 

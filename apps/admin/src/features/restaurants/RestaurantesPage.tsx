@@ -304,7 +304,7 @@ function RestaurantCard({
           <button onClick={() => onOpen(restaurant.id, "/")} className="h-11 px-4 rounded-[10px] bg-accent text-accent-ink text-[15px] font-semibold">
             Abrir panel
           </button>
-          <button onClick={() => onOpen(restaurant.id, "/integraciones")} className="h-11 px-4 rounded-[10px] bg-surface-3 text-[15px] font-semibold hover:bg-line">
+          <button onClick={() => onOpen(restaurant.id, "/configuracion?tab=integraciones")} className="h-11 px-4 rounded-[10px] bg-surface-3 text-[15px] font-semibold hover:bg-line">
             Conectar POS
           </button>
           <button onClick={() => onOpen(restaurant.id, "/pagina-de-reservas")} className="h-11 px-4 rounded-[10px] bg-surface-3 text-[15px] font-semibold hover:bg-line">

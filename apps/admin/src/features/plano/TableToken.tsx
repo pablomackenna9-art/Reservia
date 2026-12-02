@@ -50,7 +50,8 @@ interface TableTokenProps {
   joinedSides?: ReadonlySet<number>;
   palette: TablePalette;
   selected: boolean;
-  onSelect: () => void;
+  /** `additive` = con Ctrl (o Mayús/Cmd) apretado: suma o saca la mesa de la selección. */
+  onSelect: (additive: boolean) => void;
   /** Nombre que se muestra (por defecto el de la mesa): un módulo muestra el número de la mesa a la que pertenece. */
   label?: string;
   /** Asientos que se muestran en el rótulo (por defecto los de esta mesa). */
@@ -65,6 +66,10 @@ interface TableTokenProps {
   draggable?: boolean;
   /** Fired with the new position in zone-local units (not %) so the caller converts once. */
   onDragEnd?: (x: number, y: number) => void;
+  onDragStart?: () => void;
+  onDragMove?: (x: number, y: number) => void;
+  /** Se ve marcada como parte de una selección de varias mesas. */
+  inSelection?: boolean;
   highlightState?: TableHighlightState;
   /** Alguien está sentado ahora y hay otra reserva por llegar pronto -- ver findTurnoverConflict. */
   turnoverWarning?: boolean;
@@ -98,6 +103,9 @@ export function TableToken({
   requestCount = 0,
   draggable = false,
   onDragEnd,
+  onDragStart,
+  onDragMove,
+  inSelection = false,
   highlightState,
   turnoverWarning = false,
   info,
@@ -135,6 +143,28 @@ export function TableToken({
     ...(solid ? { shadowColor: palette.shadow, shadowBlur: 9, shadowOffsetY: 3, shadowOpacity: 0.55, shadowForStrokeEnabled: false } : {}),
   };
 
+  // Una mesa que llama (mozo, cuenta...) late con un aro grande: se ve de lejos en el plano.
+  const callRing = useRef<Konva.Group>(null);
+  const calling = requestCount > 0;
+  useEffect(() => {
+    const node = callRing.current;
+    if (!node || !calling) return;
+    if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      node.opacity(0.9);
+      return;
+    }
+    const anim = new Konva.Animation((frame) => {
+      const t = ((frame?.time ?? 0) % 1500) / 1500;
+      node.opacity(0.95 * (1 - t));
+      const k = 1 + t * 0.28;
+      node.scale({ x: k, y: k });
+    }, node.getLayer());
+    anim.start();
+    return () => {
+      anim.stop();
+    };
+  }, [calling]);
+
   const haloColor = dropReady ? palette.free : look.halo;
   const chairs = chairSlots(table, coveredSides, joinedSides);
   const reach = chairReach(table);
@@ -147,9 +177,12 @@ export function TableToken({
       opacity={groupOpacity}
       scaleX={dropReady ? 1.08 : 1}
       scaleY={dropReady ? 1.08 : 1}
-      onClick={onSelect}
-      onTap={onSelect}
+      name={`tbl-${table.id}`}
+      onClick={(e) => onSelect(Boolean(e.evt.ctrlKey || e.evt.metaKey || e.evt.shiftKey))}
+      onTap={() => onSelect(false)}
       draggable={draggable}
+      onDragStart={() => onDragStart?.()}
+      onDragMove={(e) => onDragMove?.(e.target.x(), e.target.y())}
       onDragEnd={handleDragEnd}
       listening
     >
@@ -159,6 +192,23 @@ export function TableToken({
             <Chair key={i} slot={slot} state={state} stroke={look.stroke} palette={palette} />
           ))}
           <Guests slots={chairs} count={guests} palette={palette} seed={table.id} />
+        </>
+      )}
+
+      {calling && (
+        <>
+          <Group ref={callRing} listening={false}>
+            {isRound ? (
+              <Circle radius={radius + 10} stroke={palette.acc} strokeWidth={4} />
+            ) : (
+              <Rect x={-table.width / 2 - 10} y={-table.height / 2 - 10} width={table.width + 20} height={table.height + 20} cornerRadius={20} stroke={palette.acc} strokeWidth={4} />
+            )}
+          </Group>
+          {isRound ? (
+            <Circle radius={radius + 6} stroke={palette.acc} strokeWidth={3} listening={false} />
+          ) : (
+            <Rect x={-table.width / 2 - 6} y={-table.height / 2 - 6} width={table.width + 12} height={table.height + 12} cornerRadius={16} stroke={palette.acc} strokeWidth={3} listening={false} />
+          )}
         </>
       )}
 
@@ -261,7 +311,7 @@ export function TableToken({
         </Group>
       )}
 
-      {selected && (
+      {(selected || inSelection) && (
         <>
           {isRound ? (
             <Circle radius={radius + 4 + RING_WIDTH / 2} stroke={palette.ink} strokeWidth={3} />

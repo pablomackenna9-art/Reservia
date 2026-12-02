@@ -36,7 +36,7 @@ const POS_PROVIDERS: { provider: PosConnection["provider"]; name: string; desc: 
   { provider: "oracle_simphony", name: "Oracle Simphony", desc: "Nivel enterprise — certificación formal más larga.", connectable: false },
 ];
 
-export function IntegracionesPage() {
+export function IntegracionesPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { current } = useRestaurant();
   const restaurantId = current?.restaurant.id;
 
@@ -76,8 +76,8 @@ export function IntegracionesPage() {
   }
 
   return (
-    <div className="p-3 sm:p-6">
-      <h1 className="font-serif text-4xl font-normal leading-tight mb-1">Integraciones</h1>
+    <div className={embedded ? "" : "p-3 sm:p-6"}>
+      {!embedded && <h1 className="font-serif text-4xl font-normal leading-tight mb-1">Integraciones</h1>}
       <p className="text-[15px] text-ink-muted mb-6 max-w-2xl">
         Conecta tu sistema de ventas con la conexión universal, que no depende de ningún proveedor. Los conectores directos
         (Lightspeed, ICG, Simphony, WhatsApp, pagos…) requieren credenciales reales de cada empresa y llegan después.

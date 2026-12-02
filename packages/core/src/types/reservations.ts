@@ -52,6 +52,8 @@ export const reservationSchema = z
     unionNumber: z.number().int().nullable().optional(),
     /** Hora real en que se sentó el grupo (el cronómetro de la mesa cuenta desde aquí, no desde la hora de la reserva). */
     seatedAt: z.string().nullable().optional(),
+    /** Sillas de repuesto que lleva esta reserva (las mesas no alcanzaban justo). */
+    extraChairs: z.number().int().nonnegative().optional(),
   })
   .refine((r) => new Date(r.endsAt) > new Date(r.startsAt), {
     message: "endsAt debe ser posterior a startsAt",

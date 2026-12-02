@@ -99,11 +99,90 @@ export function ZoneCanvas({
   const [rotDraft, setRotDraft] = useState<{ tableId: string; rotation: number } | null>(null);
   const tables = useMemo(() => (rotDraft ? tablesProp.map((t) => (t.id === rotDraft.tableId ? { ...t, rotation: rotDraft.rotation } : t)) : tablesProp), [tablesProp, rotDraft]);
   const [dragActive, setDragActive] = useState(false);
+  // Selección de varias mesas (Ctrl + clic): se mueven todas juntas al arrastrar una.
+  const [multi, setMulti] = useState<string[]>([]);
+  const groupDrag = useRef<{ leaderId: string; start: Map<string, { x: number; y: number }> } | null>(null);
   const [fontsReady, setFontsReady] = useState(false);
   // Ampliado = se puede arrastrar el plano con un dedo; al encuadre completo el dedo scrollea la página.
   const [zoomed, setZoomed] = useState(false);
   const fitScaleRef = useRef(1);
   const pinch = useRef<{ dist: number; center: { x: number; y: number } | null }>({ dist: 0, center: null });
+
+  // La selección de varias se suelta si se elige otra mesa desde fuera (panel) o se toca el fondo.
+  useEffect(() => {
+    if (multi.length > 0 && (!selectedTableId || !multi.includes(selectedTableId))) setMulti([]);
+  }, [selectedTableId, multi]);
+  useEffect(() => {
+    if (multi.length === 0) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMulti([]);
+        onSelectTable(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [multi.length, onSelectTable]);
+
+  function handleSelect(tableId: string, additive: boolean) {
+    if (!additive) {
+      setMulti([]);
+      onSelectTable(tableId);
+      return;
+    }
+    const base = multi.length > 0 ? multi : selectedTableId ? [selectedTableId] : [];
+    const next = base.includes(tableId) ? base.filter((id) => id !== tableId) : [...base, tableId];
+    setMulti(next.length >= 2 ? next : []);
+    onSelectTable(next.includes(tableId) ? tableId : (next[next.length - 1] ?? null));
+  }
+
+  function startGroupDrag(table: Table, zone: Zone) {
+    if (multi.length < 2 || !multi.includes(table.id)) {
+      groupDrag.current = null;
+      return;
+    }
+    const stage = getStage();
+    const start = new Map<string, { x: number; y: number }>();
+    for (const id of multi) {
+      const t = tables.find((x) => x.id === id);
+      const z = t ? zones.find((zz) => zz.id === t.zoneId) : undefined;
+      if (t && z) start.set(id, { x: (t.positionX / 100) * z.width, y: (t.positionY / 100) * z.height });
+    }
+    groupDrag.current = { leaderId: table.id, start };
+    void stage;
+    void zone;
+  }
+
+  function moveGroupDrag(table: Table, x: number, y: number) {
+    const g = groupDrag.current;
+    const stage = getStage();
+    const lead = g?.start.get(table.id);
+    if (!g || !stage || !lead) return;
+    const dx = x - lead.x;
+    const dy = y - lead.y;
+    for (const [id, p] of g.start) {
+      if (id === table.id) continue;
+      stage.findOne(`.tbl-${id}`)?.position({ x: p.x + dx, y: p.y + dy });
+    }
+    safeBatchDraw(stage);
+  }
+
+  /** Suelta el arrastre en grupo: cada mesa queda a la misma distancia de las demás, y se guarda. Devuelve true si era un arrastre en grupo. */
+  function endGroupDrag(table: Table, x: number, y: number): boolean {
+    const g = groupDrag.current;
+    groupDrag.current = null;
+    const lead = g?.start.get(table.id);
+    if (!g || !lead || !onMoveTable) return false;
+    const dx = x - lead.x;
+    const dy = y - lead.y;
+    for (const [id, p] of g.start) {
+      const t = tables.find((tt) => tt.id === id);
+      const z = t ? zones.find((zz) => zz.id === t.zoneId) : undefined;
+      if (!t || !z) continue;
+      onMoveTable(id, clamp(((p.x + dx) / z.width) * 100, 2, 98), clamp(((p.y + dy) / z.height) * 100, 2, 98));
+    }
+    return true;
+  }
 
   // Konva dibuja con la fuente que haya en ese instante: si Instrument Serif
   // todavía no cargó, los nombres de mesa salen en la de respaldo y nunca se
@@ -442,8 +521,10 @@ export function ZoneCanvas({
           alert(`Mesa ${table.name} no está disponible ahora mismo.`);
           return;
         }
-        if (payload.partySize > table.capacityMax) {
-          alert(`Mesa ${table.name} es para máximo ${table.capacityMax} personas.`);
+        // Una mesa pegada a otras cuenta como UNA del tamaño total.
+        const seats = groupByTable.get(table.id)?.capacity ?? table.capacityMax;
+        if (payload.partySize > seats) {
+          alert(`Mesa ${groupByTable.get(table.id)?.label ?? table.name} es para máximo ${seats} personas.`);
           return;
         }
         onDropWaitlistEntry(payload, table.id);
@@ -480,6 +561,22 @@ export function ZoneCanvas({
           : undefined
       }
     >
+      {multi.length >= 2 && (
+        <div className="absolute left-1/2 -translate-x-1/2 top-2 z-10 flex items-center gap-2 rounded-full bg-surface-2 border border-line px-3 py-1.5 text-[13px] shadow-sm">
+          <span className="font-semibold">{multi.length} mesas seleccionadas</span>
+          <span className="text-ink-muted hidden sm:inline">· arrastra una y se mueven todas</span>
+          <button
+            type="button"
+            onClick={() => {
+              setMulti([]);
+              onSelectTable(null);
+            }}
+            className="ml-1 rounded-full px-2 h-6 text-ink-muted hover:text-ink hover:bg-surface-3"
+          >
+            Soltar
+          </button>
+        </div>
+      )}
       {width > 0 && height > 0 && (
       <Stage
         ref={stageRef}
@@ -597,13 +694,17 @@ export function ZoneCanvas({
                   dimmed={Boolean(activeZoneId) && activeZoneId !== zone.id}
                   dropReady={dragActive && (getTableStatus?.(table.id) ?? "available") === "available"}
                   selected={table.id === selectedTableId}
-                  onSelect={() => onSelectTable(table.id)}
+                  inSelection={multi.includes(table.id)}
+                  onSelect={(additive) => handleSelect(table.id, additive)}
+                  onDragStart={() => startGroupDrag(table, zone)}
+                  onDragMove={(x, y) => moveGroupDrag(table, x, y)}
                   highlightState={getHighlightState?.(table.id)}
                   turnoverWarning={getTurnoverWarning?.(table.id)}
                   draggable={Boolean(onMoveTable)}
                   onDragEnd={
                     onMoveTable
                       ? (x, y) => {
+                          if (endGroupDrag(table, x, y)) return;
                           let positionX = clamp((x / zone.width) * 100, 2, 98);
                           let positionY = clamp((y / zone.height) * 100, 2, 98);
                           // Imán: un módulo que se suelta cerca de su lugar de origen vuelve exactamente a él.
@@ -648,7 +749,7 @@ export function ZoneCanvas({
             </Group>
           ))}
         </Layer>
-        {onRotateTable && selectedTableId && (
+        {onRotateTable && selectedTableId && multi.length < 2 && (
           <Layer>
             {layout.map(({ zone, offsetX, scale }) => {
               const table = tables.find((t) => t.id === selectedTableId && t.zoneId === zone.id);

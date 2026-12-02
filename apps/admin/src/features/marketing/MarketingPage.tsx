@@ -132,7 +132,7 @@ export function MarketingPage() {
       <p className="text-sm text-ink-muted mb-6 max-w-2xl">
         Audiencias reales, calculadas desde tus clientes y su consumo — nadie acá es de prueba. Armá campañas para
         cada una apenas conectes un canal de mensajería en{" "}
-        <a href="/integraciones" className="text-accent">
+        <a href="/configuracion?tab=integraciones" className="text-accent">
           Integraciones
         </a>
         .

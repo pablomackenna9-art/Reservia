@@ -10,12 +10,34 @@ export interface WaitlistEntryWithCustomer extends WaitlistEntry {
   customerTotalVisits: number;
 }
 
+/** Inicio del "día de servicio" actual: las 5 AM locales (de madrugada todavía cuenta el turno del día anterior). */
+export function serviceDayStart(now: Date = new Date()): Date {
+  const d = new Date(now.getTime() - 5 * 3_600_000);
+  d.setHours(5, 0, 0, 0);
+  return d;
+}
+
+/**
+ * La lista de espera es del día: quien quedó esperando para un día que ya pasó se saca sola (queda "cancelada"
+ * en el historial). Se hace al leer la lista, así no depende de que alguien la abra a cierta hora.
+ */
+export async function expireStaleWaitlist(supabase: SupabaseClient, restaurantId: string): Promise<void> {
+  const { error } = await supabase
+    .from("waitlist_entries")
+    .update({ status: "cancelled" })
+    .eq("restaurant_id", restaurantId)
+    .in("status", ["waiting", "notified"])
+    .lt("requested_at", serviceDayStart().toISOString());
+  if (error) console.warn("No se pudo limpiar la lista de espera vencida", error);
+}
+
 /** `statuses` por default solo trae lo activo (esperando/notificado) -- pasar la lista completa para incluir canceladas/atendidas. */
 export async function listWaitlist(
   supabase: SupabaseClient,
   restaurantId: string,
   statuses: WaitlistStatus[] = ["waiting", "notified"],
 ): Promise<WaitlistEntryWithCustomer[]> {
+  await expireStaleWaitlist(supabase, restaurantId);
   const { data, error } = await supabase
     .from("waitlist_entries")
     .select("*, customers(*)")

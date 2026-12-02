@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { seatedMinutes, type ReservationStatus, type TableAssignmentSource, type TableCandidate, type Zone } from "@reservia/core";
 import { acceptReservationWithTable, assignCandidateToReservation, getSmartTableCandidates, listZones, type ReservationWithDetails } from "@reservia/api-client";
+import { seatsText } from "./TableAssignmentPicker";
 import { supabase } from "../../lib/supabase";
 import { NEXT_STATUS_ACTIONS, RESERVATION_STATUS_COLOR, RESERVATION_STATUS_LABEL, confirmStatusChange } from "./statusStyles";
 import { TableAssignmentPicker } from "./TableAssignmentPicker";
@@ -123,7 +124,7 @@ export function ReservationDetailModal({
   async function handlePickTable(candidate: TableCandidate, wasRecommended: boolean) {
     const source: TableAssignmentSource = wasRecommended ? "suggested" : "manual";
     // Con varias mesas se arma primero la unión (número + mesas bloqueadas) y después la pantalla se refresca.
-    if (candidate.tableIds.length > 1) await assignCandidateToReservation(supabase, reservation.id, candidate, source);
+    if (candidate.tableIds.length > 1 || (candidate.extraChairs ?? 0) > 0) await assignCandidateToReservation(supabase, reservation.id, candidate, source);
     await onAssignTable(reservation.id, candidate.tableIds[0]!, source);
     setActiveTab("detalle");
   }
@@ -234,17 +235,22 @@ export function ReservationDetailModal({
                 ) : plannedTable ? (
                   <>
                     <p className="text-[15px] font-semibold">
-                      {plannedTable.candidate.tableIds.length > 1 ? "Unión de mesas " : "Mesa "}
+                      {plannedTable.candidate.needsJoin ? "Juntar mesas " : plannedTable.candidate.tableIds.length > 1 ? "Unión de mesas " : "Mesa "}
                       {plannedTable.candidate.tableNames.join(" + ")}
                       <span className="font-normal text-ink-muted">
                         {" "}
-                        · {zoneNameById.get(plannedTable.candidate.zoneId) ?? "…"} · hasta {plannedTable.candidate.capacityMax} personas
+                        · {zoneNameById.get(plannedTable.candidate.zoneId) ?? "…"} · {seatsText(plannedTable.candidate)}
                       </span>
                     </p>
-                    {plannedTable.candidate.tableIds.length > 1 && (
+                    {plannedTable.candidate.needsJoin && (
                       <p className="text-[13px] text-status-arriving mt-1">
-                        🔗 Ninguna mesa sola alcanza para {reservation.partySize} personas. Se unirían {plannedTable.candidate.tableIds.length} mesas libres (
-                        {plannedTable.candidate.capacityMax} asientos) y la reserva recibirá un número de unión para identificar la mesa y su cuenta.
+                        🔗 Ninguna mesa sola alcanza para {reservation.partySize} personas. Junta estas {plannedTable.candidate.tableIds.length} mesas, que quedan cerca en el plano (
+                        {plannedTable.candidate.capacityMax} asientos); la reserva recibirá un número de unión para identificar la mesa y su cuenta.
+                      </p>
+                    )}
+                    {(plannedTable.candidate.extraChairs ?? 0) > 0 && (
+                      <p className="text-[13px] text-status-arriving mt-1">
+                        🪑 Lleva {plannedTable.candidate.extraChairs} {plannedTable.candidate.extraChairs === 1 ? "silla extra" : "sillas extra"}: avisa al equipo para dejarla lista.
                       </p>
                     )}
                     {reservation.preferredZoneId && plannedTable.candidate.zoneId !== reservation.preferredZoneId && (

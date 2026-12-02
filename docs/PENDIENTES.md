@@ -16,11 +16,12 @@
 12. **Aplicar la migración 0037 (`supabase/migrations/0037_menu_and_table_requests.sql`)**: carta, código QR por mesa física y solicitudes de los clientes. Después: `node supabase/seed/seed-menu.mjs` (carta de ejemplo en el demo), imprimir los QR en "QR de mesas" y probar escaneando uno. Falta (etapa 2): comandas a cocina/barra por estación, y que la página web de Sobremesa lea esta carta.
 13. **Aplicar la migración 0038 (`supabase/migrations/0038_requests_by_station.sql`)**: pedidos separados por estación (cocina/barra) y su avance (nuevo → preparando → listo → entregado). Sin ella la pantalla de cocina/barra y de garzones muestran un aviso. Falta: un rol "cocina" (hoy el personal de cocina entra como garzón).
 14. **Aplicar la migración 0039 (`supabase/migrations/0039_zone_shape.sql`)**: forma de cada zona (triangular, en L...). Sin ella "Dar forma a esta zona" muestra un aviso; cambiar el orden de las zonas ya funciona.
+15. **Aplicar la migración 0040 (`supabase/migrations/0040_spare_chairs.sql`)**: cuántas sillas de repuesto tiene el restaurante (`restaurants.spare_chairs`, por defecto 4) y cuántas lleva cada reserva (`reservations.extra_chairs`). Sin ella las recomendaciones con silla extra funcionan igual (se asumen 4 sillas) pero no se descuentan entre reservas ni se puede cambiar el número en Configuración → Reglas.
 
 ## B. Desarrollo sugerido (no empezado)
 - **WhatsApp automático** (Meta WhatsApp Business Cloud API o Twilio/360dialog): número verificado, plantilla aprobada ("reserva aceptada + enlace"), envío al aceptar y webhook de respuestas; recordatorio automático antes de la reserva y liberación si no responde. El enlace `/c/<token>` y la liberación de mesa ya existen; falta solo el canal de envío (guardar credenciales en Vault, nunca en el código).
 - Que aceptar/rechazar dispare correo de rechazo explícito y aviso a la lista de espera al liberarse una mesa por "No podré ir" (hoy lo ve el equipo en Notificaciones).
-- Modelo de **adyacencia de mesas** (qué mesa está al lado de cuál) para uniones más realistas que "misma zona + unible".
+- ~~Modelo de adyacencia de mesas~~ — hecho (2-dic): cercanía en el plano (ver ESTADO). Falta: mostrar en el plano la silla extra y una vista previa de qué mesas se juntarían.
 - Arrastrar y soltar **táctil** en la línea de tiempo (HTML5 DnD no funciona en pantallas táctiles; hoy se usa "Cambiar de mesa").
 - Ocupación/KPIs: contar mesas unidas en `computeCapacityPacing` ya hecho; revisar reportes y marketing con uniones y estados nuevos.
 - Panel: mostrar el consumo de la visita al mover (mensaje ya dice "con todo su consumo"); revisar que Reportes sume bien reservas canceladas por el cliente.

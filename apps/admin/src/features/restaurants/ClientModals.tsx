@@ -33,7 +33,7 @@ function accessMessage(opts: { restaurantName: string; email: string; password: 
     `Panel de administración: ${window.location.origin}`,
     `Correo: ${opts.email}`,
     opts.password ? `Clave temporal: ${opts.password}` : "Entra con tu clave de siempre.",
-    opts.password ? "(Al entrar, cámbiala en Más → Mi cuenta.)" : "",
+    opts.password ? "(Al entrar, cámbiala en Configuración → Mi cuenta.)" : "",
   ];
   if (opts.bookingUrl) lines.push("", "Tu página de reservas, para compartir con tus clientes:", opts.bookingUrl);
   return lines.filter((line, i, all) => !(line === "" && all[i - 1] === "")).join("\n");

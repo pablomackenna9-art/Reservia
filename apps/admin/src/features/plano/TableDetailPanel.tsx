@@ -323,7 +323,7 @@ export function TableDetailPanel({
             <input
               type="number"
               min={1}
-              max={table.capacityMax}
+              max={groupCapacity ?? table.capacityMax}
               value={walkInSize}
               onChange={(e) => setWalkInSize(Number(e.target.value))}
               className="w-16 rounded-lg bg-surface border border-line px-2 py-1.5 text-sm outline-none focus:border-accent"

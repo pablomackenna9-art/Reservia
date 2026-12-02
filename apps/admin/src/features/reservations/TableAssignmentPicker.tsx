@@ -7,6 +7,23 @@ import type { TableHighlightState } from "../plano/TableToken";
 import { TableDayTimeline } from "./TableDayTimeline";
 import { ManualTablePicker } from "./ManualTablePicker";
 
+/** "Mesas 3 + 4" (a juntar), "Mesa 5" (ya unidas o sola). */
+export function candidateName(c: TableCandidate): string {
+  return c.needsJoin ? `Juntar ${c.tableNames.join(" + ")}` : c.tableNames.join(" + ");
+}
+
+function candidateTitle(c: TableCandidate): string {
+  if (c.needsJoin) return candidateName(c);
+  return `${c.tableIds.length > 1 ? "Unión " : ""}${c.tableNames.join(" + ")}`;
+}
+
+/** "4 asientos + 1 silla extra" / "hasta 4 personas". */
+export function seatsText(c: TableCandidate): string {
+  const extra = c.extraChairs ?? 0;
+  if (extra > 0) return `${c.capacityMax} asientos + ${extra} ${extra === 1 ? "silla extra" : "sillas extra"}`;
+  return `hasta ${c.capacityMax} personas`;
+}
+
 function formatTime(iso: string): string {
   return new Date(iso).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit" });
 }
@@ -252,9 +269,9 @@ export function TableAssignmentPicker({
             >
               <div className="flex items-center justify-between">
                 <span className="text-sm font-medium text-status-available">
-                  ✨ {recommended!.tableIds.length > 1 ? "Unión " : ""}{recommended!.tableNames.join(" + ")} recomendada
+                  ✨ {candidateTitle(recommended!)} recomendada
                 </span>
-                <span className="text-[13px] text-ink-faint">hasta {recommended!.capacityMax} personas</span>
+                <span className="text-[13px] text-ink-faint">{seatsText(recommended!)}</span>
               </div>
               <p className="text-[13px] text-ink-faint mt-0.5">
                 {zoneNameById.get(recommended!.zoneId) ?? "…"}
@@ -281,7 +298,7 @@ export function TableAssignmentPicker({
                   >
                     <button type="button" onClick={() => onSelect(c, false)} title={c.reasons.join(" · ")} className="w-full text-left">
                       <span>
-                        {c.tableIds.length > 1 ? "🔗 " : ""}{c.tableNames.join("+")} · hasta {c.capacityMax} personas
+                        {c.tableIds.length > 1 ? "🔗 " : ""}{candidateName(c)} · {seatsText(c)}
                       </span>
                     </button>
                     <ScheduleBlock candidate={c} />

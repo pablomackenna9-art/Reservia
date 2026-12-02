@@ -3,7 +3,7 @@ import { supabase } from "../../lib/supabase";
 import { Field, inputClass } from "../../components/ui";
 import { useAuth } from "./AuthProvider";
 
-export function CuentaPage() {
+export function CuentaPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { user, logOut } = useAuth();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -26,8 +26,8 @@ export function CuentaPage() {
   }
 
   return (
-    <div className="p-3 sm:p-6">
-      <h1 className="font-serif text-4xl font-normal leading-tight mb-1">Mi cuenta</h1>
+    <div className={embedded ? "" : "p-3 sm:p-6"}>
+      {!embedded && <h1 className="font-serif text-4xl font-normal leading-tight mb-1">Mi cuenta</h1>}
       <p className="text-[15px] text-ink-muted mb-5">Entras como <span className="font-semibold text-ink">{user?.email}</span>.</p>
 
       <form onSubmit={submit} className="rounded-2xl bg-surface p-4 sm:p-5 max-w-md space-y-4">

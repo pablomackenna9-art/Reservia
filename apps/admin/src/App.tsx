@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from "react";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "./features/auth/AuthProvider";
 import { LoginPage } from "./features/auth/LoginPage";
 import { SignupPage } from "./features/auth/SignupPage";
@@ -16,7 +16,6 @@ import { ClientesPage } from "./features/customers/ClientesPage";
 import { ConfiguracionPage } from "./features/config/ConfiguracionPage";
 import { ListaDeEsperaPage } from "./features/waitlist/ListaDeEsperaPage";
 import { ReportesPage } from "./features/reports/ReportesPage";
-import { IntegracionesPage } from "./features/integrations/IntegracionesPage";
 import { MarketingPage } from "./features/marketing/MarketingPage";
 import { CartaPage } from "./features/menu/CartaPage";
 import { QrMesasPage } from "./features/menu/QrMesasPage";
@@ -161,14 +160,7 @@ export function App() {
                 </Protected>
               }
             />
-            <Route
-              path="/integraciones"
-              element={
-                <Protected>
-                  <IntegracionesPage />
-                </Protected>
-              }
-            />
+            <Route path="/integraciones" element={<Navigate to="/configuracion?tab=integraciones" replace />} />
             <Route
               path="/marketing"
               element={

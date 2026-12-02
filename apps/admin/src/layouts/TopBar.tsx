@@ -28,11 +28,9 @@ const MORE_NAV: NavItem[] = [
   { to: "/qr-de-mesas", label: "QR de mesas" },
   { to: "/pagina-de-reservas", label: "Página de reservas" },
   { to: "/restaurantes", label: "Restaurantes" },
-  { to: "/cuenta", label: "Mi cuenta" },
   { to: "/lista-de-espera", label: "Lista de espera" },
   { to: "/marketing", label: "Marketing" },
   { to: "/reportes", label: "Reportes" },
-  { to: "/integraciones", label: "Integraciones" },
   { to: "/configuracion", label: "Configuración" },
 ];
 
@@ -100,7 +98,9 @@ export function TopBar() {
   const initial = (user?.email ?? "?").charAt(0).toUpperCase();
   // "Restaurantes" solo tiene sentido para el administrador de plataforma o quien gestiona más de uno.
   const showRestaurants = isPlatformAdmin || restaurants.length > 1;
+  // "Mi cuenta" e "Integraciones" viven en Configuración; sin restaurante activo no hay Configuración, así que ahí sí se ofrece Mi cuenta.
   const moreNav = MORE_NAV.filter((item) => item.to !== "/restaurantes" || showRestaurants);
+  if (!current) moreNav.push({ to: "/cuenta", label: "Mi cuenta" });
   const clock = now.toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", hour12: false });
 
   function newReservation() {

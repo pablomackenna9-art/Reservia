@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { createCustomer, createReservation, getReservationRules, listHours, searchCustomers } from "@reservia/api-client";
+import { assignCandidateToReservation, createCustomer, createReservation, getReservationRules, listHours, searchCustomers } from "@reservia/api-client";
 import type { Customer, ReservationRules, RestaurantHours, TableCandidate } from "@reservia/core";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../auth/AuthProvider";
-import { TableAssignmentPicker } from "./TableAssignmentPicker";
+import { candidateName, seatsText, TableAssignmentPicker } from "./TableAssignmentPicker";
 
 const SLOT_INTERVAL_MINUTES = 15;
 
@@ -136,7 +136,7 @@ export function NewReservationForm({
             })
           ).id;
 
-      await createReservation(supabase, {
+      const created = await createReservation(supabase, {
         restaurantId,
         customerId,
         tableId: selectedCandidate?.candidate.tableIds[0] ?? null,
@@ -146,6 +146,12 @@ export function NewReservationForm({
         createdBy: user.id,
         tableAssignmentSource: selectedCandidate ? (selectedCandidate.wasRecommended ? "suggested" : "manual") : undefined,
       });
+
+      // Con varias mesas (o con sillas extra) la reserva se asigna entera: une las mesas y anota las sillas.
+      const picked = selectedCandidate?.candidate;
+      if (picked && (picked.tableIds.length > 1 || (picked.extraChairs ?? 0) > 0)) {
+        await assignCandidateToReservation(supabase, created.id, picked, selectedCandidate!.wasRecommended ? "suggested" : "manual");
+      }
 
       onCreated();
     } catch (err) {
@@ -326,7 +332,7 @@ export function NewReservationForm({
           ) : selectedCandidate ? (
             <div className="flex items-center justify-between rounded-[10px] bg-ground border border-line px-3 py-2.5 text-[15px]">
               <span>
-                {selectedCandidate.candidate.tableNames.join(" + ")} · {selectedCandidate.candidate.capacityMax}p
+                {candidateName(selectedCandidate.candidate)} · {seatsText(selectedCandidate.candidate)}
               </span>
               <button type="button" onClick={() => setSelectedCandidate(null)} className="text-ink-faint hover:text-ink">
                 Cambiar

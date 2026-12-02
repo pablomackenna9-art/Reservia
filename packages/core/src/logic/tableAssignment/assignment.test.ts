@@ -313,3 +313,68 @@ describe("uniones de 3 o 4 mesas", () => {
     expect(candidates).toEqual([]);
   });
 });
+
+describe("juntar mesas que quedan cerca en el plano", () => {
+  const unit = (id: string, zoneId = "zone-salon", capacityMax = 2) => ({ id, tableIds: [id], label: id.toUpperCase(), zoneId, capacityMin: 1, capacityMax });
+  const run = (partySize: number, extra: Partial<Parameters<typeof buildTableCandidates>[0]> = {}) =>
+    buildTableCandidates({
+      reservation: makeReservation({ partySize }),
+      availableSingleTables: [],
+      availableJoinableTables: [],
+      laterReservations: [],
+      ...extra,
+    });
+
+  it("4 personas con mesas de 2: recomienda juntar las dos que están cerca, no una lejana", () => {
+    const result = run(4, {
+      combinableUnits: [unit("a"), unit("b"), unit("c")],
+      nearLinks: [{ a: "a", b: "b", gap: 6 }],
+    });
+    expect(result).toHaveLength(1);
+    expect(result[0]!.tableIds.sort()).toEqual(["a", "b"]);
+    expect(result[0]!.needsJoin).toBe(true);
+    expect(result[0]!.extraChairs).toBe(0);
+  });
+
+  it("5 personas: dos mesas de 2 con una silla extra, si hay sillas de repuesto", () => {
+    const input = { combinableUnits: [unit("a"), unit("b")], nearLinks: [{ a: "a", b: "b", gap: 6 }] };
+    const withChair = run(5, { ...input, extraChairsAvailable: 2 });
+    expect(withChair[0]!.extraChairs).toBe(1);
+    expect(withChair[0]!.reasons).toContain("Lleva 1 silla extra");
+    expect(run(5, { ...input, extraChairsAvailable: 0 })).toHaveLength(0);
+  });
+
+  it("para 5 ofrece 2 mesas con una silla (usa menos mesas) y también 3 mesas sin silla", () => {
+    const result = run(5, {
+      combinableUnits: [unit("a"), unit("b"), unit("c")],
+      nearLinks: [
+        { a: "a", b: "b", gap: 6 },
+        { a: "b", b: "c", gap: 6 },
+      ],
+      extraChairsAvailable: 3,
+    });
+    expect(result[0]!.tableIds).toHaveLength(2);
+    expect(result[0]!.extraChairs).toBe(1);
+    expect(result.some((c) => c.tableIds.length === 3 && c.extraChairs === 0)).toBe(true);
+  });
+
+  it("zona obligatoria: solo junta mesas de esa zona", () => {
+    const result = run(4, {
+      reservation: makeReservation({ partySize: 4, preferredZoneId: "zone-terraza", zonePreference: "required" }),
+      combinableUnits: [unit("a"), unit("b"), unit("t1", "zone-terraza"), unit("t2", "zone-terraza")],
+      nearLinks: [
+        { a: "a", b: "b", gap: 6 },
+        { a: "t1", b: "t2", gap: 20 },
+      ],
+    });
+    expect(result.map((c) => c.tableIds.sort())).toEqual([["t1", "t2"]]);
+  });
+
+  it("una mesa de 2 con una silla extra solo si no hay otra forma de sentar a 3", () => {
+    const alone = run(3, { combinableUnits: [unit("a")], extraChairsAvailable: 1 });
+    expect(alone[0]!.tableIds).toEqual(["a"]);
+    expect(alone[0]!.extraChairs).toBe(1);
+    const withPair = run(3, { combinableUnits: [unit("a"), unit("b")], nearLinks: [{ a: "a", b: "b", gap: 6 }], extraChairsAvailable: 1 });
+    expect(withPair[0]!.tableIds.sort()).toEqual(["a", "b"]);
+  });
+});
