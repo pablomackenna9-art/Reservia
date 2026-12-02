@@ -415,26 +415,48 @@ export function TableDetailPanel({
                 ))}
               </select>
             </div>
-            <div>
-              <label className="block text-[13px] text-ink-faint mb-1">Rotación</label>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => rotateBy(-45)}
-                  className="rounded-lg border border-line bg-surface px-2 py-1.5 text-[13px] hover:border-accent"
-                  aria-label="Rotar -45°"
-                >
+            <div className="col-span-2">
+              <label className="block text-[13px] text-ink-faint mb-1">Rotación (gírala como quieras)</label>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => rotateBy(-15)} className="h-9 w-9 shrink-0 rounded-lg border border-line bg-surface text-[15px] hover:border-accent" aria-label="Girar 15° a la izquierda">
                   ⟲
                 </button>
-                <span className="flex-1 text-center text-[13px] text-ink-muted tabular-nums">{table.rotation}°</span>
-                <button
-                  type="button"
-                  onClick={() => rotateBy(45)}
-                  className="rounded-lg border border-line bg-surface px-2 py-1.5 text-[13px] hover:border-accent"
-                  aria-label="Rotar +45°"
-                >
+                <input
+                  type="range"
+                  min={0}
+                  max={359}
+                  step={1}
+                  value={Math.round(table.rotation) % 360}
+                  onChange={(e) => onUpdateTable?.({ rotation: Number(e.target.value) })}
+                  className="min-w-0 flex-1 accent-[rgb(var(--acc))]"
+                  aria-label="Giro de la mesa en grados"
+                />
+                <button type="button" onClick={() => rotateBy(15)} className="h-9 w-9 shrink-0 rounded-lg border border-line bg-surface text-[15px] hover:border-accent" aria-label="Girar 15° a la derecha">
                   ⟳
                 </button>
+                <div className="flex items-center gap-1 shrink-0">
+                  <input
+                    type="number"
+                    min={0}
+                    max={359}
+                    value={Math.round(table.rotation) % 360}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (Number.isFinite(v)) onUpdateTable?.({ rotation: ((Math.round(v) % 360) + 360) % 360 });
+                    }}
+                    className="h-9 w-16 rounded-lg bg-surface border border-line px-2 text-sm text-center tabular-nums outline-none focus:border-accent"
+                    aria-label="Grados"
+                  />
+                  <span className="text-[13px] text-ink-muted">°</span>
+                </div>
+              </div>
+              <div className="mt-1.5 flex flex-wrap gap-1.5 items-center">
+                {[0, 45, 90, 135].map((deg) => (
+                  <button key={deg} type="button" onClick={() => onUpdateTable?.({ rotation: deg })} className="h-8 px-2.5 rounded-lg border border-line bg-surface text-[13px] hover:border-accent tabular-nums">
+                    {deg}°
+                  </button>
+                ))}
+                <span className="text-[12px] text-ink-faint">También puedes tomar la bolita sobre la mesa en el plano y girarla.</span>
               </div>
             </div>
           </div>

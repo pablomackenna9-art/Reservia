@@ -58,6 +58,7 @@ export function DashboardPage() {
     getTableStatus,
     getTurnoverWarning,
     moveTable,
+    updateTableProps,
     changeReservationStatus,
     pendingCompletion,
     confirmCompletion,
@@ -635,6 +636,7 @@ export function DashboardPage() {
                 selectedTableId={selectedTableId}
                 onSelectTable={handleSelectTable}
                 onMoveTable={moveTable}
+                onRotateTable={(id, rotation) => updateTableProps(id, { rotation })}
                 getTableStatus={getTableStatus}
                 getTurnoverWarning={getTurnoverWarning}
                 getTableInfo={getTableInfo}

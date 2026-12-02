@@ -261,6 +261,7 @@ export function PlanoDeMesasPage() {
             selectedTableId={selectedTableId}
             onSelectTable={handleSelectTable}
             onMoveTable={moveTable}
+            onRotateTable={(id, rotation) => updateTableProps(id, { rotation })}
             getTableStatus={getTableStatus}
             getTurnoverWarning={getTurnoverWarning}
             decor={decor}

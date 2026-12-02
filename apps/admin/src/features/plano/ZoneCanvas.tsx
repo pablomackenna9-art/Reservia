@@ -36,6 +36,8 @@ interface ZoneCanvasProps {
   /** One zone (a single tab) or several (the unified "Todo" floor) — same component either way. */
   zones: Zone[];
   tables: Table[];
+  /** Si se entrega, la mesa elegida muestra una bolita para girarla libremente; avisa el giro final (0 a 359°). */
+  onRotateTable?: (tableId: string, rotation: number) => void;
   selectedTableId: string | null;
   onSelectTable: (id: string | null) => void;
   onMoveTable?: (tableId: string, positionX: number, positionY: number, joinedTo?: string | null) => void;
@@ -70,7 +72,8 @@ interface ZoneCanvasProps {
 
 export function ZoneCanvas({
   zones,
-  tables,
+  tables: tablesProp,
+  onRotateTable,
   selectedTableId,
   onSelectTable,
   onMoveTable,
@@ -92,6 +95,9 @@ export function ZoneCanvas({
   onMoveDecor,
 }: ZoneCanvasProps) {
   const theme = useTheme();
+  // Mientras se gira una mesa con la bolita, se ve girar al tiro; el giro se guarda al soltar.
+  const [rotDraft, setRotDraft] = useState<{ tableId: string; rotation: number } | null>(null);
+  const tables = useMemo(() => (rotDraft ? tablesProp.map((t) => (t.id === rotDraft.tableId ? { ...t, rotation: rotDraft.rotation } : t)) : tablesProp), [tablesProp, rotDraft]);
   const [dragActive, setDragActive] = useState(false);
   const [fontsReady, setFontsReady] = useState(false);
   // Ampliado = se puede arrastrar el plano con un dedo; al encuadre completo el dedo scrollea la página.
@@ -642,6 +648,68 @@ export function ZoneCanvas({
             </Group>
           ))}
         </Layer>
+        {onRotateTable && selectedTableId && (
+          <Layer>
+            {layout.map(({ zone, offsetX, scale }) => {
+              const table = tables.find((t) => t.id === selectedTableId && t.zoneId === zone.id);
+              if (!table) return null;
+              const cx = (table.positionX / 100) * zone.width;
+              const cy = (table.positionY / 100) * zone.height;
+              const reach = Math.max(table.width, table.height) / 2 + 30;
+              const rad = (table.rotation * Math.PI) / 180;
+              const hx = cx + Math.sin(rad) * reach;
+              const hy = cy - Math.cos(rad) * reach;
+              const r = 10 / scale;
+              const accent = themeColor("acc");
+              return (
+                <Group key={`rot-${table.id}`} x={offsetX} scaleX={scale} scaleY={scale}>
+                  <Line points={[cx, cy, hx, hy]} stroke={accent} strokeWidth={1.5 / scale} dash={[4 / scale, 3 / scale]} listening={false} />
+                  <Circle
+                    x={hx}
+                    y={hy}
+                    radius={r}
+                    fill={accent}
+                    stroke={themeColor("bg")}
+                    strokeWidth={2 / scale}
+                    draggable
+                    onMouseEnter={(e) => {
+                      const c = e.target.getStage()?.container();
+                      if (c) c.style.cursor = "grab";
+                    }}
+                    onMouseLeave={(e) => {
+                      const c = e.target.getStage()?.container();
+                      if (c) c.style.cursor = "";
+                    }}
+                    onDragMove={(e) => {
+                      const stage = e.target.getStage();
+                      const parent = e.target.getParent();
+                      const pointer = stage?.getPointerPosition();
+                      if (!pointer || !parent) return;
+                      const p = parent.getAbsoluteTransform().copy().invert().point(pointer);
+                      let deg = (Math.atan2(p.x - cx, -(p.y - cy)) * 180) / Math.PI;
+                      deg = ((deg % 360) + 360) % 360;
+                      // Se "pega" a los giros de 15° si pasa cerca (para dejarla derecha con facilidad), pero se puede dejar en cualquier ángulo.
+                      const nearest = Math.round(deg / 15) * 15;
+                      if (Math.abs(nearest - deg) < 3) deg = nearest;
+                      deg = Math.round(deg) % 360;
+                      const a = (deg * Math.PI) / 180;
+                      e.target.position({ x: cx + Math.sin(a) * reach, y: cy - Math.cos(a) * reach });
+                      setRotDraft({ tableId: table.id, rotation: deg });
+                    }}
+                    onDragEnd={() => {
+                      const final = rotDraft?.tableId === table.id ? rotDraft.rotation : table.rotation;
+                      setRotDraft(null);
+                      onRotateTable(table.id, final);
+                    }}
+                  />
+                  {rotDraft?.tableId === table.id && (
+                    <Text x={hx + r * 1.6} y={hy - r} text={`${rotDraft.rotation}°`} fontSize={14 / scale} fontFamily="Instrument Sans" fontStyle="700" fill={themeColor("ink")} listening={false} />
+                  )}
+                </Group>
+              );
+            })}
+          </Layer>
+        )}
         {(onReorderZones || shapeEditZoneId) && (
           <Layer>
             {onReorderZones &&
