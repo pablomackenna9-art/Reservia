@@ -314,8 +314,10 @@ export async function getSmartTableCandidates(
   const bookedSeats = dayReservations
     .filter((r) => r.id !== params.excludeReservationId && new Date(r.starts_at as string).getTime() < endMs && new Date((r.ends_at as string) ?? r.starts_at).getTime() > startMs)
     .reduce((sum, r) => sum + (r.party_size as number), 0);
+  // Quienes esperan en la lista de espera (hoy) también piden mesa: cuentan como demanda.
+  const waitingSeats = await waitlistSeatsForDay(supabase, params.restaurantId, startMs);
   const totalSeats = allTables.filter((t) => t.active && !t.blocked).reduce((sum, t) => sum + t.capacityMax, 0);
-  const demand = totalSeats > 0 ? Math.min(1, bookedSeats / totalSeats) : 0;
+  const demand = totalSeats > 0 ? Math.min(1, (bookedSeats + waitingSeats) / totalSeats) : 0;
 
   // Mesas pegadas en el plano = UNA mesa del tamaño total: sus mesas sueltas no se ofrecen por separado.
   const { groups } = buildTableGroups(allTables, zones);
@@ -406,6 +408,20 @@ export async function getSmartTableCandidates(
     nearLinks,
     extraChairsAvailable,
   });
+}
+
+/** Personas esperando en la lista de espera, si la reserva que se está armando es para hoy (la lista es del día). */
+async function waitlistSeatsForDay(supabase: SupabaseClient, restaurantId: string, startMs: number): Promise<number> {
+  const now = new Date();
+  const sameDay = new Date(startMs).toDateString() === now.toDateString();
+  if (!sameDay) return 0;
+  const { data, error } = await supabase
+    .from("waitlist_entries")
+    .select("party_size")
+    .eq("restaurant_id", restaurantId)
+    .in("status", ["waiting", "notified"]);
+  if (error) return 0;
+  return (data ?? []).reduce((sum, r) => sum + ((r.party_size as number) ?? 0), 0);
 }
 
 async function listTablesForAssignment(supabase: SupabaseClient, restaurantId: string): Promise<Table[]> {
