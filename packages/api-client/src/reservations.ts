@@ -3,6 +3,7 @@ import {
   buildTableCandidates,
   buildTableGroups,
   groupAcceptsParty,
+  MAX_EXTRA_CHAIRS_PER_RESERVATION,
   NEAR_TABLE_GAP,
   tableGap,
   type CombinableUnit,
@@ -359,7 +360,7 @@ export async function getSmartTableCandidates(
   }
 
   const availableGroups: PreJoinedGroup[] = freeGroups
-    .filter((g) => groupAcceptsParty(g, params.partySize, Math.min(extraChairsAvailable, g.members.length)))
+    .filter((g) => groupAcceptsParty(g, params.partySize, Math.min(extraChairsAvailable, g.members.length, MAX_EXTRA_CHAIRS_PER_RESERVATION)))
     .map((g) => ({
       id: g.id,
       tableIds: g.members.map((m) => m.id),

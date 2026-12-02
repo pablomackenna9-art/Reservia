@@ -358,6 +358,24 @@ describe("juntar mesas que quedan cerca en el plano", () => {
     expect(result.some((c) => c.tableIds.length === 3 && c.extraChairs === 0)).toBe(true);
   });
 
+  it("6 personas = 3 mesas de 2 (no 2 mesas con 2 sillas); 7 = 3 mesas con 1 silla", () => {
+    const input = {
+      combinableUnits: [unit("a"), unit("b"), unit("c"), unit("d")],
+      nearLinks: [
+        { a: "a", b: "b", gap: 6 },
+        { a: "b", b: "c", gap: 6 },
+        { a: "c", b: "d", gap: 6 },
+      ],
+      extraChairsAvailable: 4,
+    };
+    const six = run(6, input);
+    expect(six.every((c) => c.tableIds.length === 3 && c.extraChairs === 0)).toBe(true);
+    const seven = run(7, input);
+    expect(seven[0]!.tableIds).toHaveLength(3);
+    expect(seven[0]!.extraChairs).toBe(1);
+    expect(seven.some((c) => c.tableIds.length === 4 && c.extraChairs === 0)).toBe(true);
+  });
+
   it("zona obligatoria: solo junta mesas de esa zona", () => {
     const result = run(4, {
       reservation: makeReservation({ partySize: 4, preferredZoneId: "zone-terraza", zonePreference: "required" }),

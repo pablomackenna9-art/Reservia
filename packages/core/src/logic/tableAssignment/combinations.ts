@@ -1,4 +1,5 @@
 import type { Table } from "../../types/floorplan";
+import { MAX_EXTRA_CHAIRS_PER_RESERVATION } from "./config";
 import type { CombinableUnit, NearLink, ScorableTable } from "./types";
 
 /**
@@ -127,7 +128,7 @@ export function buildProximityCombinations(
 
   const tablesIn = (set: string[]) => set.reduce((s, id) => s + byId.get(id)!.tableIds.length, 0);
   const capacityOf = (set: string[]) => set.reduce((s, id) => s + byId.get(id)!.capacityMax, 0);
-  const reach = (set: string[]) => capacityOf(set) + (allowChairs ? Math.min(extraChairsAvailable, tablesIn(set)) : 0);
+  const reach = (set: string[]) => capacityOf(set) + (allowChairs ? Math.min(extraChairsAvailable, tablesIn(set), MAX_EXTRA_CHAIRS_PER_RESERVATION) : 0);
   const sufficient = (set: string[]) => reach(set) >= partySize;
 
   const connected = (set: string[]): boolean => {

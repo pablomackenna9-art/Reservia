@@ -1,5 +1,6 @@
 import type { Table } from "../../types/floorplan";
 import { buildProximityCombinations, buildTablePairCombinations, buildTableUnionCombinations } from "./combinations";
+import { MAX_EXTRA_CHAIRS_PER_RESERVATION } from "./config";
 import { scoreTableForReservation } from "./scoring";
 import type { CombinableUnit, DayReservationForLookahead, NearLink, PreJoinedGroup, ReservationForScoring, TableCandidate } from "./types";
 
@@ -59,7 +60,7 @@ export function buildTableCandidates(input: BuildTableCandidatesInput): TableCan
 
   for (const group of availableGroups) {
     if (zoneRequired && group.zoneId !== reservation.preferredZoneId) continue;
-    const maxExtra = Math.min(group.maxExtraChairs ?? 0, extraChairsAvailable);
+    const maxExtra = Math.min(group.maxExtraChairs ?? 0, extraChairsAvailable, MAX_EXTRA_CHAIRS_PER_RESERVATION);
     if (reservation.partySize > group.capacityMax + maxExtra || reservation.partySize < group.capacityMin) continue;
     const base = {
       tableIds: group.tableIds,
@@ -104,7 +105,7 @@ export function buildTableCandidates(input: BuildTableCandidatesInput): TableCan
     if (candidates.length === 0 && extraChairsAvailable > 0) {
       for (const u of units) {
         const extra = reservation.partySize - u.capacityMax;
-        if (extra < 1 || extra > Math.min(extraChairsAvailable, u.tableIds.length)) continue;
+        if (extra < 1 || extra > Math.min(extraChairsAvailable, u.tableIds.length, MAX_EXTRA_CHAIRS_PER_RESERVATION)) continue;
         const base = {
           tableIds: u.tableIds,
           tableNames: [u.label],
